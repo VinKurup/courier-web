@@ -1,0 +1,111 @@
+import { createFileRoute, Outlet, Link, useMatchRoute } from '@tanstack/react-router'
+import { SignIn, OrganizationList, useAuth, UserButton } from '@clerk/tanstack-react-start'
+
+export const Route = createFileRoute('/dashboard')({
+  component: DashboardLayout,
+})
+
+const sections = [
+  { label: 'Menu', path: '/dashboard/menu' },
+  { label: 'Orders', path: '/dashboard/orders' },
+  { label: 'Storefront', path: '/dashboard/storefront' },
+  { label: 'Settings', path: '/dashboard/settings' },
+] as const
+
+function DashboardLayout() {
+  const { isSignedIn, isLoaded, orgId } = useAuth()
+  const matchRoute = useMatchRoute()
+
+  if (!isLoaded) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <p className="text-sm text-[var(--color-muted)]">Loading...</p>
+      </div>
+    )
+  }
+
+  // Step 1: Sign in
+  if (!isSignedIn) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
+        <SignIn routing="hash" afterSignInUrl="/dashboard/menu" />
+      </div>
+    )
+  }
+
+  // Step 2: Must belong to an organization — no self-serve org creation
+  if (!orgId) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
+        <div className="text-center">
+          <h1 className="mb-2 font-serif text-2xl font-bold text-[var(--color-primary)]">
+            Select your restaurant
+          </h1>
+          <p className="mb-6 text-sm text-[var(--color-muted)]">
+            Choose the restaurant you want to manage.
+          </p>
+          <OrganizationList
+            hidePersonal
+            skipInvitationScreen
+            afterSelectOrganizationUrl="/dashboard/menu"
+          />
+          <p className="mt-8 text-xs text-[var(--color-muted)]">
+            Don't see your restaurant? Contact us to get set up.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-[var(--color-surface)]">
+      {/* Sidebar */}
+      <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--color-border)] bg-white">
+        {/* Logo */}
+        <div className="flex h-14 items-center border-b border-[var(--color-border)] px-5">
+          <Link to="/dashboard/menu" className="font-serif text-lg font-bold text-[var(--color-primary)] no-underline">
+            RunYourTable
+          </Link>
+        </div>
+
+        {/* Section nav */}
+        <nav className="flex-1 space-y-1 p-3">
+          {sections.map((s) => {
+            const isActive = matchRoute({ to: s.path, fuzzy: true })
+            return (
+              <Link
+                key={s.path}
+                to={s.path}
+                className={`block rounded-lg px-3 py-2 text-sm font-medium no-underline transition ${
+                  isActive
+                    ? 'bg-[var(--color-primary)] text-white'
+                    : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]'
+                }`}
+              >
+                {s.label}
+              </Link>
+            )
+          })}
+        </nav>
+
+        {/* User area */}
+        <div className="space-y-2 border-t border-[var(--color-border)] p-3">
+          <Link
+            to="/"
+            className="block rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] no-underline hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
+          >
+            View storefront
+          </Link>
+          <div className="px-3 py-1">
+            <UserButton />
+          </div>
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <Outlet />
+      </div>
+    </div>
+  )
+}

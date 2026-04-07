@@ -1,0 +1,413 @@
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+
+// ─── Types ──────────────────────────────────────────────────────────────────
+
+export interface Restaurant {
+  id: string
+  name: string
+  slug: string
+  address: string
+  address2?: string
+  city: string
+  province: string
+  postalCode: string
+  country: string
+  lat: number
+  lng: number
+  phone: string
+  email?: string
+  timezone: string
+  isActive: boolean
+  deliveryEnabled: boolean
+  maxDeliveryRadiusKm?: number
+  freeDeliveryThresholdInCents?: number
+  organization?: {
+    id: string
+    brandProfile?: Record<string, unknown>
+    assets?: Record<string, unknown>
+    storefront?: Storefront
+  }
+}
+
+export interface StorefrontTheme {
+  primaryColor?: string
+  secondaryColor?: string
+  backgroundColor?: string
+  textColor?: string
+  accentColor?: string
+  headingFont?: string
+  bodyFont?: string
+  heroImageUrl?: string
+  borderRadius?: 'none' | 'sm' | 'md' | 'lg' | 'full'
+  spacing?: 'compact' | 'normal' | 'spacious'
+  /** @deprecated Use headingFont/bodyFont instead */
+  fontFamily?: string
+}
+
+export interface StorefrontSection {
+  id: string
+  type: 'hero' | 'about' | 'featured' | 'menu' | 'cta' | 'gallery' | 'hours' | 'footer'
+  props: Record<string, unknown>
+}
+
+export interface Storefront {
+  id: string
+  subdomain: string
+  customDomain?: string
+  theme?: StorefrontTheme
+  sections?: StorefrontSection[]
+  seoTitle?: string
+  seoDescription?: string
+  faviconUrl?: string
+  isLive: boolean
+}
+
+export interface Modifier {
+  id: string
+  name: string
+  priceInCents: number
+  isDefault: boolean
+  isAvailable: boolean
+}
+
+export interface ModifierGroup {
+  id: string
+  name: string
+  description?: string
+  minSelections: number
+  maxSelections: number
+  modifiers: Modifier[]
+}
+
+export interface MenuItem {
+  id: string
+  name: string
+  description?: string
+  priceInCents: number
+  compareAtPriceInCents?: number
+  imageUrl?: string
+  status: string
+  calories?: number
+  prepTimeMin?: number
+  tags: string[]
+  modifierGroups: Array<{ group: ModifierGroup; sortOrder: number }>
+}
+
+export interface MenuCategory {
+  id: string
+  name: string
+  description?: string
+  imageUrl?: string
+  items: Array<{ item: MenuItem; sortOrder: number }>
+}
+
+// ─── Cart Types ─────────────────────────────────────────────────────────────
+
+export interface SelectedModifier {
+  modifierId: string
+  name: string
+  priceInCents: number
+  quantity: number
+}
+
+export interface CartItem {
+  /** Unique key for cart deduplication (menuItemId + sorted modifier IDs) */
+  cartKey: string
+  menuItemId: string
+  name: string
+  unitPriceInCents: number
+  qty: number
+  modifiers: SelectedModifier[]
+}
+
+// ─── API Calls ──────────────────────────────────────────────────────────────
+
+export async function fetchRestaurants(): Promise<Restaurant[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public`)
+  if (!res.ok) throw new Error('Failed to fetch restaurants')
+  return res.json()
+}
+
+export async function fetchRestaurant(id: string): Promise<Restaurant> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/${id}`)
+  if (!res.ok) throw new Error('Restaurant not found')
+  return res.json()
+}
+
+export async function fetchRestaurantBySlug(slug: string): Promise<Restaurant> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/by-slug/${slug}`)
+  if (!res.ok) throw new Error('Restaurant not found')
+  return res.json()
+}
+
+export async function fetchMenu(restaurantId: string): Promise<MenuCategory[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/${restaurantId}/menu`)
+  if (!res.ok) throw new Error('Failed to fetch menu')
+  return res.json()
+}
+
+export async function fetchMenuBySlug(slug: string): Promise<MenuCategory[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/by-slug/${slug}/menu`)
+  if (!res.ok) throw new Error('Failed to fetch menu')
+  return res.json()
+}
+
+export async function createOrder(order: {
+  restaurantId: string
+  type?: 'DELIVERY' | 'PICKUP' | 'DINE_IN'
+  customerName: string
+  customerPhone: string
+  customerEmail?: string
+  deliveryAddress?: string
+  deliveryLat?: number
+  deliveryLng?: number
+  deliveryNotes?: string
+  items: Array<{
+    menuItemId?: string
+    name: string
+    quantity: number
+    unitPriceInCents: number
+    notes?: string
+    modifiers?: Array<{
+      modifierId?: string
+      name: string
+      priceInCents: number
+      quantity?: number
+    }>
+  }>
+  subtotalInCents: number
+  taxInCents: number
+  deliveryFeeInCents?: number
+  tipInCents?: number
+  discountInCents?: number
+  totalInCents: number
+  notes?: string
+}) {
+  const res = await fetch(`${API_URL}/v1/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(order),
+  })
+  if (!res.ok) throw new Error('Failed to place order')
+  return res.json()
+}
+
+export interface DeliveryQuote {
+  feeInCents: number
+  available: boolean
+  distanceKm: number
+}
+
+export async function fetchDeliveryQuote(
+  restaurantId: string,
+  lat: number,
+  lng: number,
+): Promise<DeliveryQuote> {
+  const params = new URLSearchParams({
+    restaurantId,
+    lat: String(lat),
+    lng: String(lng),
+  })
+  const res = await fetch(`${API_URL}/v1/delivery/quote?${params}`)
+  if (!res.ok) throw new Error('Failed to get delivery quote')
+  return res.json()
+}
+
+// ─── Order Types ───────────────────────────────────────────────────────────
+
+export interface OrderItem {
+  id: string
+  name: string
+  quantity: number
+  unitPriceInCents: number
+  totalInCents: number
+  notes?: string
+}
+
+export interface OrderAssignment {
+  id: string
+  status: 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED'
+  driver: {
+    id: string
+    phone: string
+  }
+}
+
+export interface Order {
+  id: string
+  orderNumber: number
+  type: 'DELIVERY' | 'PICKUP' | 'DINE_IN'
+  status: 'PENDING' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED'
+  customerName: string
+  customerPhone: string
+  customerEmail?: string
+  deliveryAddress?: string
+  deliveryNotes?: string
+  subtotalInCents: number
+  taxInCents: number
+  deliveryFeeInCents: number
+  tipInCents: number
+  discountInCents: number
+  totalInCents: number
+  notes?: string
+  createdAt: string
+  confirmedAt?: string
+  readyAt?: string
+  pickedUpAt?: string
+  deliveredAt?: string
+  cancelledAt?: string
+  items: OrderItem[]
+  assignments: OrderAssignment[]
+}
+
+// ─── Authenticated API Calls ───────────────────────────────────────────────
+
+/** Fetch restaurants for the authenticated user's org (dashboard use) */
+export async function fetchMyRestaurants(token: string): Promise<Restaurant[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch restaurants')
+  return res.json()
+}
+
+/** Fetch menu for a restaurant (authenticated, for dashboard) */
+export async function fetchMyMenu(restaurantId: string, token: string): Promise<MenuCategory[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/${restaurantId}/menu`)
+  if (!res.ok) throw new Error('Failed to fetch menu')
+  return res.json()
+}
+
+/** Fetch storefront config (authenticated) */
+export async function fetchStorefront(token: string): Promise<Storefront & { subdomain: string | null }> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch storefront')
+  return res.json()
+}
+
+/** Update storefront config (authenticated) */
+export async function updateStorefront(
+  data: {
+    subdomain?: string
+    customDomain?: string
+    theme?: Record<string, unknown>
+    seoTitle?: string
+    seoDescription?: string
+    faviconUrl?: string
+    isLive?: boolean
+  },
+  token: string,
+): Promise<Storefront> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error('Failed to update storefront')
+  return res.json()
+}
+
+/** Reorder categories for a restaurant (authenticated) */
+export async function reorderCategories(
+  restaurantId: string,
+  categoryIds: string[],
+  token: string,
+): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/categories/reorder`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ categoryIds }),
+  })
+  if (!res.ok) throw new Error('Failed to reorder categories')
+}
+
+/** Reorder items within a category (authenticated) */
+export async function reorderCategoryItems(
+  categoryId: string,
+  itemIds: string[],
+  token: string,
+): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/restaurants/categories/${categoryId}/items/reorder`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ itemIds }),
+  })
+  if (!res.ok) throw new Error('Failed to reorder items')
+}
+
+/** Fetch orders for a restaurant (authenticated) */
+export async function fetchOrders(restaurantId: string, token: string, status?: string): Promise<Order[]> {
+  const params = status ? `?status=${status}` : ''
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/orders${params}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch orders')
+  return res.json()
+}
+
+/** Update restaurant details (authenticated) */
+export async function updateRestaurant(
+  restaurantId: string,
+  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'freeDeliveryThresholdInCents'>>,
+  token: string,
+): Promise<Restaurant> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error('Failed to update restaurant')
+  return res.json()
+}
+
+/** Toggle menu item stock status (authenticated) */
+export async function updateMenuItemStatus(
+  itemId: string,
+  status: 'ACTIVE' | 'OUT_OF_STOCK',
+  token: string,
+): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/restaurants/menu-items/${itemId}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ status }),
+  })
+  if (!res.ok) throw new Error('Failed to update item status')
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+export function formatPrice(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`
+}
+
+/** Generate a unique cart key for an item + its selected modifiers */
+export function cartKey(menuItemId: string, modifiers: SelectedModifier[]): string {
+  const modKey = modifiers
+    .map((m) => m.modifierId)
+    .sort()
+    .join(',')
+  return `${menuItemId}:${modKey}`
+}
+
+/** Calculate the total price of a cart item including modifiers */
+export function cartItemTotal(item: CartItem): number {
+  const modifierTotal = item.modifiers.reduce((sum, m) => sum + m.priceInCents * m.quantity, 0)
+  return (item.unitPriceInCents + modifierTotal) * item.qty
+}
