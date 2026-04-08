@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useAuth } from '@clerk/tanstack-react-start'
+import { useAuth } from '@clerk/react'
 
 export default function Header() {
   const { isSignedIn, orgId } = useAuth()

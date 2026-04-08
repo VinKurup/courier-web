@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { useAuth } from '@clerk/tanstack-react-start'
+import { useAuth } from '@clerk/react'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 const DEFAULT_MODEL = 'anthropic/claude-sonnet-4'

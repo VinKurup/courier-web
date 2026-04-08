@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { useAuth } from '@clerk/tanstack-react-start'
+import { useAuth } from '@clerk/react'
 import { fetchStorefront, fetchMyRestaurants, updateStorefront } from '#/lib/api'
 import type { Storefront } from '#/lib/api'
 import { AgentChat } from '#/components/dashboard/AgentChat'

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { useAuth } from '@clerk/tanstack-react-start'
+import { useAuth } from '@clerk/react'
 import { fetchMyRestaurants, fetchMenu, formatPrice, updateMenuItemStatus, reorderCategories, reorderCategoryItems } from '#/lib/api'
 import type { MenuCategory } from '#/lib/api'
 import { AgentChat } from '#/components/dashboard/AgentChat'

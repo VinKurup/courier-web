@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, Link, useMatchRoute } from '@tanstack/react-router'
-import { SignIn, OrganizationList, useAuth, UserButton } from '@clerk/tanstack-react-start'
+import { SignIn, OrganizationList, useAuth, UserButton } from '@clerk/react'
 
 export const Route = createFileRoute('/dashboard')({
   component: DashboardLayout,
@@ -28,7 +28,7 @@ function DashboardLayout() {
   if (!isSignedIn) {
     return (
       <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
-        <SignIn routing="hash" afterSignInUrl="/dashboard/menu" />
+        <SignIn routing="hash" fallbackRedirectUrl="/dashboard/menu" />
       </div>
     )
   }

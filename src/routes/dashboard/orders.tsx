@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useAuth } from '@clerk/tanstack-react-start'
+import { useAuth } from '@clerk/react'
 import { useEffect, useState, useCallback } from 'react'
 import { fetchMyRestaurants, fetchOrders, formatPrice, type Order } from '#/lib/api'
 
