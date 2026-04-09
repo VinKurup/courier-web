@@ -1,56 +1,52 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useAuth } from '@clerk/react'
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
   head: () => ({
     meta: [
       { title: 'RunYourTable — Delivery Infrastructure for Edmonton Restaurants' },
-      { name: 'description', content: 'Order directly from Edmonton restaurants. No commissions, no middleman. Fast delivery by local drivers.' },
+      { name: 'description', content: 'Online ordering, delivery, and storefront tools for Edmonton restaurants. Keep your customers and your margins.' },
     ],
   }),
 })
 
 function LandingPage() {
+  const { isSignedIn } = useAuth()
+
   return (
     <div>
       {/* Hero */}
-      <section className="bg-[var(--color-primary)] py-24 text-white">
-        <div className="mx-auto max-w-6xl px-4 text-center">
-          <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-[var(--color-accent)]">
-            Direct from the kitchen
-          </p>
-          <h1 className="mx-auto mb-6 max-w-3xl font-serif text-5xl font-bold leading-tight sm:text-6xl">
-            Your favourite restaurants, delivered.
+      <section className="bg-[var(--color-primary)] py-28 text-white">
+        <div className="mx-auto max-w-3xl px-4 text-center">
+          <h1 className="mx-auto mb-6 max-w-2xl font-serif text-5xl font-bold leading-tight sm:text-6xl">
+            Delivery infrastructure for your restaurant.
           </h1>
           <p className="mx-auto mb-10 max-w-xl text-lg text-gray-300">
-            Order straight from Edmonton restaurants. No 30% commissions. The restaurant keeps more, you pay less, and a local driver brings it to your door.
+            We set up your online ordering, build your storefront, and handle delivery — so you keep your customers and your margins.
           </p>
           <Link
-            to="/restaurants"
+            to="/dashboard/menu"
             className="inline-block rounded bg-[var(--color-accent)] px-8 py-3.5 text-sm font-semibold uppercase tracking-wide text-[var(--color-primary)] no-underline transition hover:bg-[var(--color-accent-light)]"
           >
-            Order Now
+            {isSignedIn ? 'Go to Dashboard' : 'Sign In'}
           </Link>
         </div>
       </section>
 
-      {/* How it works */}
+      {/* What we do */}
       <section className="py-20">
-        <div className="mx-auto max-w-6xl px-4">
-          <p className="mb-2 text-center text-sm font-semibold uppercase tracking-widest text-[var(--color-accent-dark)]">
-            How it works
-          </p>
+        <div className="mx-auto max-w-4xl px-4">
           <h2 className="mb-14 text-center font-serif text-3xl font-bold text-[var(--color-primary)]">
-            Three steps to your door
+            What you get
           </h2>
           <div className="grid gap-10 sm:grid-cols-3">
             {[
-              { step: '01', title: 'Pick a restaurant', desc: 'Browse local restaurants in your area and explore their menu.' },
-              { step: '02', title: 'Place your order', desc: 'Add items to your cart, customize with modifiers, and checkout.' },
-              { step: '03', title: 'Get it delivered', desc: 'A local driver picks it up and brings it straight to you.' },
+              { title: 'Online ordering', desc: 'Your own branded storefront where customers order directly from you.' },
+              { title: 'Local delivery', desc: 'We handle the logistics. Local drivers pick up and deliver for you.' },
+              { title: 'No commissions', desc: 'No 30% platform fees. A flat subscription so you keep your margins.' },
             ].map((item) => (
-              <div key={item.step} className="text-center">
-                <p className="mb-3 font-serif text-3xl font-bold text-[var(--color-accent)]">{item.step}</p>
+              <div key={item.title} className="text-center">
                 <h3 className="mb-2 text-lg font-semibold text-[var(--color-primary)]">{item.title}</h3>
                 <p className="text-[var(--color-muted)]">{item.desc}</p>
               </div>
@@ -59,40 +55,14 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Value prop */}
-      <section className="border-t border-[var(--color-border)] bg-white py-20">
-        <div className="mx-auto max-w-6xl px-4">
-          <p className="mb-2 text-center text-sm font-semibold uppercase tracking-widest text-[var(--color-accent-dark)]">
-            Why RunYourTable
-          </p>
-          <h2 className="mb-14 text-center font-serif text-3xl font-bold text-[var(--color-primary)]">
-            Better for everyone
-          </h2>
-          <div className="grid gap-6 sm:grid-cols-3">
-            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-warm)] p-8 text-center">
-              <p className="mb-2 font-serif text-4xl font-bold text-[var(--color-primary)]">~30%</p>
-              <p className="text-sm text-[var(--color-muted)]">saved by restaurants vs. delivery apps</p>
-            </div>
-            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-warm)] p-8 text-center">
-              <p className="mb-2 font-serif text-4xl font-bold text-[var(--color-primary)]">Local</p>
-              <p className="text-sm text-[var(--color-muted)]">drivers from your neighbourhood</p>
-            </div>
-            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-warm)] p-8 text-center">
-              <p className="mb-2 font-serif text-4xl font-bold text-[var(--color-primary)]">Direct</p>
-              <p className="text-sm text-[var(--color-muted)]">the restaurant gets your order, not a middleman</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="bg-[var(--color-surface-warm)] py-20">
+      {/* Contact */}
+      <section className="border-t border-[var(--color-border)] bg-[var(--color-surface-warm)] py-20">
         <div className="mx-auto max-w-2xl px-4 text-center">
           <h2 className="mb-4 font-serif text-3xl font-bold text-[var(--color-primary)]">
-            Own a restaurant?
+            Interested?
           </h2>
           <p className="mb-8 text-[var(--color-muted)]">
-            We build your online ordering, connect your POS, and handle delivery — so you keep your customers and your margins.
+            We're working with restaurants in Edmonton. Reach out and we'll show you how it works with your menu.
           </p>
           <a
             href={`mailto:${import.meta.env.VITE_CONTACT_EMAIL || 'hello@runyourtable.com'}`}
