@@ -2,6 +2,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
+export type DeliveryOffsetMode = 'PASSTHROUGH' | 'ABSORB_ALL' | 'FIXED_OFFSET' | 'FREE_OVER_THRESHOLD'
+
 export interface Restaurant {
   id: string
   name: string
@@ -20,7 +22,8 @@ export interface Restaurant {
   isActive: boolean
   deliveryEnabled: boolean
   maxDeliveryRadiusKm?: number
-  freeDeliveryThresholdInCents?: number
+  deliveryOffsetMode?: DeliveryOffsetMode
+  deliveryOffsetAmountInCents?: number
   organization?: {
     id: string
     brandProfile?: Record<string, unknown>
@@ -178,6 +181,7 @@ export async function createOrder(order: {
   subtotalInCents: number
   taxInCents: number
   deliveryFeeInCents?: number
+  courierCostInCents?: number
   tipInCents?: number
   discountInCents?: number
   totalInCents: number
@@ -193,20 +197,31 @@ export async function createOrder(order: {
 }
 
 export interface DeliveryQuote {
-  feeInCents: number
   available: boolean
+  /** What we owe DoorDash (informational; the customer doesn't see this directly). */
+  courierCostInCents: number
+  /** What the customer pays at checkout, after the restaurant's offset policy. */
+  customerDeliveryLineInCents: number
+  etaMinutes: number
   distanceKm: number
+  reason?: 'delivery_disabled' | 'out_of_range' | 'courier_unavailable'
 }
 
-export async function fetchDeliveryQuote(
-  restaurantId: string,
-  lat: number,
-  lng: number,
-): Promise<DeliveryQuote> {
+export async function fetchDeliveryQuote(args: {
+  restaurantId: string
+  address: string
+  lat: number
+  lng: number
+  subtotalInCents: number
+  phone: string
+}): Promise<DeliveryQuote> {
   const params = new URLSearchParams({
-    restaurantId,
-    lat: String(lat),
-    lng: String(lng),
+    restaurantId: args.restaurantId,
+    address: args.address,
+    lat: String(args.lat),
+    lng: String(args.lng),
+    subtotalInCents: String(args.subtotalInCents),
+    phone: args.phone,
   })
   const res = await fetch(`${API_URL}/v1/delivery/quote?${params}`)
   if (!res.ok) throw new Error('Failed to get delivery quote')
@@ -359,7 +374,7 @@ export async function fetchOrders(restaurantId: string, token: string, status?: 
 /** Update restaurant details (authenticated) */
 export async function updateRestaurant(
   restaurantId: string,
-  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'freeDeliveryThresholdInCents'>>,
+  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'deliveryOffsetMode' | 'deliveryOffsetAmountInCents'>>,
   token: string,
 ): Promise<Restaurant> {
   const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}`, {
@@ -371,6 +386,138 @@ export async function updateRestaurant(
     body: JSON.stringify(data),
   })
   if (!res.ok) throw new Error('Failed to update restaurant')
+  return res.json()
+}
+
+// ─── Power Portal ──────────────────────────────────────────────────────────
+
+export interface Me {
+  id: string
+  tags: string[]
+  organizationId: string
+  role: string
+  plan: string
+}
+
+export interface PowerOrganization {
+  id: string
+  brandProfile: Record<string, unknown> | null
+  assets: Record<string, unknown> | null
+  agentRules: string | null
+  stripeCustomerId: string | null
+  stripeConnectAccountId: string | null
+  stripeConnectOnboardedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateRestaurantInput {
+  name: string
+  slug: string
+  address: string
+  address2?: string
+  city: string
+  province: string
+  postalCode: string
+  country?: string
+  lat: number
+  lng: number
+  phone: string
+  email?: string
+  timezone?: string
+  deliveryEnabled?: boolean
+  maxDeliveryRadiusKm?: number
+  deliveryOffsetMode?: DeliveryOffsetMode
+  deliveryOffsetAmountInCents?: number
+}
+
+export async function fetchMe(token: string): Promise<Me> {
+  const res = await fetch(`${API_URL}/v1/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch user')
+  return res.json()
+}
+
+export async function fetchAllOrgs(token: string): Promise<{ data: PowerOrganization[]; rowCount: number }> {
+  const res = await fetch(`${API_URL}/v1/organizations?take=100`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch organizations')
+  return res.json()
+}
+
+export async function fetchOrg(token: string, id: string): Promise<PowerOrganization> {
+  const res = await fetch(`${API_URL}/v1/organizations/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Organization not found')
+  return res.json()
+}
+
+export async function fetchOrgRestaurants(token: string, orgId: string): Promise<Restaurant[]> {
+  const res = await fetch(`${API_URL}/v1/organizations/${orgId}/restaurants`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch restaurants')
+  return res.json()
+}
+
+export async function createOrgRestaurant(
+  token: string,
+  orgId: string,
+  input: CreateRestaurantInput,
+): Promise<Restaurant> {
+  const res = await fetch(`${API_URL}/v1/organizations/${orgId}/restaurants`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(body || 'Failed to create restaurant')
+  }
+  return res.json()
+}
+
+// ─── Payments / Stripe Connect ─────────────────────────────────────────────
+
+export interface ConnectStatus {
+  connected: boolean
+  onboardingComplete: boolean
+  chargesEnabled: boolean
+  payoutsEnabled: boolean
+  detailsSubmitted: boolean
+  requirements?: string[]
+}
+
+/** Fetch Stripe Connect onboarding status for the current org (authenticated) */
+export async function fetchConnectStatus(token: string): Promise<ConnectStatus> {
+  const res = await fetch(`${API_URL}/v1/payments/connect/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch payment status')
+  return res.json()
+}
+
+/** Start (or resume) Stripe Connect onboarding — returns a hosted URL to redirect to */
+export async function startConnectOnboarding(
+  token: string,
+  refreshUrl: string,
+  returnUrl: string,
+): Promise<{ url: string }> {
+  const res = await fetch(`${API_URL}/v1/payments/connect/onboarding`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ refreshUrl, returnUrl }),
+  })
+  if (!res.ok) throw new Error('Failed to start Stripe onboarding')
   return res.json()
 }
 

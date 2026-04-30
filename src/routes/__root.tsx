@@ -19,9 +19,11 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
 function RootLayout() {
   const matches = useMatches()
-  const isDashboard = matches.some((m) => m.fullPath.startsWith('/dashboard'))
+  const isAppShell = matches.some(
+    (m) => m.fullPath.startsWith('/dashboard') || m.fullPath.startsWith('/power'),
+  )
 
-  if (isDashboard) {
+  if (isAppShell) {
     return <Outlet />
   }
 

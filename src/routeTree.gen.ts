@@ -9,15 +9,23 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as PowerRouteRouteImport } from './routes/power/route'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as RestaurantsIndexRouteImport } from './routes/restaurants/index'
+import { Route as PowerIndexRouteImport } from './routes/power/index'
 import { Route as RestaurantsSlugRouteImport } from './routes/restaurants/$slug'
+import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
 import { Route as DashboardStorefrontRouteImport } from './routes/dashboard/storefront'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settings'
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard/orders'
 import { Route as DashboardMenuRouteImport } from './routes/dashboard/menu'
 
+const PowerRouteRoute = PowerRouteRouteImport.update({
+  id: '/power',
+  path: '/power',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRouteRoute = DashboardRouteRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -33,10 +41,20 @@ const RestaurantsIndexRoute = RestaurantsIndexRouteImport.update({
   path: '/restaurants/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PowerIndexRoute = PowerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PowerRouteRoute,
+} as any)
 const RestaurantsSlugRoute = RestaurantsSlugRouteImport.update({
   id: '/restaurants/$slug',
   path: '/restaurants/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PowerOrgIdRoute = PowerOrgIdRouteImport.update({
+  id: '/$orgId',
+  path: '/$orgId',
+  getParentRoute: () => PowerRouteRoute,
 } as any)
 const DashboardStorefrontRoute = DashboardStorefrontRouteImport.update({
   id: '/storefront',
@@ -62,11 +80,14 @@ const DashboardMenuRoute = DashboardMenuRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/power': typeof PowerRouteRouteWithChildren
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/power/$orgId': typeof PowerOrgIdRoute
   '/restaurants/$slug': typeof RestaurantsSlugRoute
+  '/power/': typeof PowerIndexRoute
   '/restaurants/': typeof RestaurantsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -76,18 +97,23 @@ export interface FileRoutesByTo {
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/power/$orgId': typeof PowerOrgIdRoute
   '/restaurants/$slug': typeof RestaurantsSlugRoute
+  '/power': typeof PowerIndexRoute
   '/restaurants': typeof RestaurantsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/power': typeof PowerRouteRouteWithChildren
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/power/$orgId': typeof PowerOrgIdRoute
   '/restaurants/$slug': typeof RestaurantsSlugRoute
+  '/power/': typeof PowerIndexRoute
   '/restaurants/': typeof RestaurantsIndexRoute
 }
 export interface FileRouteTypes {
@@ -95,11 +121,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/dashboard'
+    | '/power'
     | '/dashboard/menu'
     | '/dashboard/orders'
     | '/dashboard/settings'
     | '/dashboard/storefront'
+    | '/power/$orgId'
     | '/restaurants/$slug'
+    | '/power/'
     | '/restaurants/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -109,29 +138,42 @@ export interface FileRouteTypes {
     | '/dashboard/orders'
     | '/dashboard/settings'
     | '/dashboard/storefront'
+    | '/power/$orgId'
     | '/restaurants/$slug'
+    | '/power'
     | '/restaurants'
   id:
     | '__root__'
     | '/'
     | '/dashboard'
+    | '/power'
     | '/dashboard/menu'
     | '/dashboard/orders'
     | '/dashboard/settings'
     | '/dashboard/storefront'
+    | '/power/$orgId'
     | '/restaurants/$slug'
+    | '/power/'
     | '/restaurants/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
+  PowerRouteRoute: typeof PowerRouteRouteWithChildren
   RestaurantsSlugRoute: typeof RestaurantsSlugRoute
   RestaurantsIndexRoute: typeof RestaurantsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/power': {
+      id: '/power'
+      path: '/power'
+      fullPath: '/power'
+      preLoaderRoute: typeof PowerRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
@@ -153,12 +195,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RestaurantsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/power/': {
+      id: '/power/'
+      path: '/'
+      fullPath: '/power/'
+      preLoaderRoute: typeof PowerIndexRouteImport
+      parentRoute: typeof PowerRouteRoute
+    }
     '/restaurants/$slug': {
       id: '/restaurants/$slug'
       path: '/restaurants/$slug'
       fullPath: '/restaurants/$slug'
       preLoaderRoute: typeof RestaurantsSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/power/$orgId': {
+      id: '/power/$orgId'
+      path: '/$orgId'
+      fullPath: '/power/$orgId'
+      preLoaderRoute: typeof PowerOrgIdRouteImport
+      parentRoute: typeof PowerRouteRoute
     }
     '/dashboard/storefront': {
       id: '/dashboard/storefront'
@@ -209,9 +265,24 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
   DashboardRouteRouteChildren,
 )
 
+interface PowerRouteRouteChildren {
+  PowerOrgIdRoute: typeof PowerOrgIdRoute
+  PowerIndexRoute: typeof PowerIndexRoute
+}
+
+const PowerRouteRouteChildren: PowerRouteRouteChildren = {
+  PowerOrgIdRoute: PowerOrgIdRoute,
+  PowerIndexRoute: PowerIndexRoute,
+}
+
+const PowerRouteRouteWithChildren = PowerRouteRoute._addFileChildren(
+  PowerRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
+  PowerRouteRoute: PowerRouteRouteWithChildren,
   RestaurantsSlugRoute: RestaurantsSlugRoute,
   RestaurantsIndexRoute: RestaurantsIndexRoute,
 }

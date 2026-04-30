@@ -1,7 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 import { useEffect, useState } from 'react'
-import { fetchMyRestaurants, updateRestaurant, formatPrice, type Restaurant } from '#/lib/api'
+import {
+  fetchMyRestaurants,
+  updateRestaurant,
+  fetchConnectStatus,
+  startConnectOnboarding,
+  type Restaurant,
+  type ConnectStatus,
+  type DeliveryOffsetMode,
+} from '#/lib/api'
 
 export const Route = createFileRoute('/dashboard/settings')({
   component: SettingsSection,
@@ -14,6 +22,12 @@ function SettingsSection() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
+  // Stripe Connect
+  const [connectStatus, setConnectStatus] = useState<ConnectStatus | null>(null)
+  const [connectLoading, setConnectLoading] = useState(true)
+  const [connectStarting, setConnectStarting] = useState(false)
+  const [connectError, setConnectError] = useState<string | null>(null)
+
   // Form state
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
@@ -24,7 +38,8 @@ function SettingsSection() {
   const [email, setEmail] = useState('')
   const [deliveryEnabled, setDeliveryEnabled] = useState(false)
   const [maxDeliveryRadiusKm, setMaxDeliveryRadiusKm] = useState(10)
-  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState('')
+  const [deliveryOffsetMode, setDeliveryOffsetMode] = useState<DeliveryOffsetMode>('PASSTHROUGH')
+  const [deliveryOffsetAmount, setDeliveryOffsetAmount] = useState('')
 
   useEffect(() => {
     ;(async () => {
@@ -43,15 +58,48 @@ function SettingsSection() {
         setEmail(rest.email ?? '')
         setDeliveryEnabled(rest.deliveryEnabled)
         setMaxDeliveryRadiusKm(rest.maxDeliveryRadiusKm ?? 10)
-        setFreeDeliveryThreshold(
-          rest.freeDeliveryThresholdInCents != null
-            ? (rest.freeDeliveryThresholdInCents / 100).toFixed(2)
+        setDeliveryOffsetMode(rest.deliveryOffsetMode ?? 'PASSTHROUGH')
+        setDeliveryOffsetAmount(
+          rest.deliveryOffsetAmountInCents != null
+            ? (rest.deliveryOffsetAmountInCents / 100).toFixed(2)
             : '',
         )
       }
       setLoading(false)
     })()
   }, [getToken])
+
+  // Load Stripe Connect status — re-runs after Stripe redirects back to this page
+  useEffect(() => {
+    ;(async () => {
+      setConnectLoading(true)
+      try {
+        const token = await getToken()
+        if (!token) return
+        const status = await fetchConnectStatus(token)
+        setConnectStatus(status)
+      } catch {
+        setConnectError('Failed to load payment status.')
+      } finally {
+        setConnectLoading(false)
+      }
+    })()
+  }, [getToken])
+
+  const handleStartConnect = async () => {
+    setConnectStarting(true)
+    setConnectError(null)
+    try {
+      const token = await getToken()
+      if (!token) return
+      const returnUrl = `${window.location.origin}/dashboard/settings`
+      const { url } = await startConnectOnboarding(token, returnUrl, returnUrl)
+      window.location.href = url
+    } catch {
+      setConnectError('Failed to start Stripe onboarding. Please try again.')
+      setConnectStarting(false)
+    }
+  }
 
   const handleSave = async () => {
     if (!restaurant) return
@@ -72,8 +120,9 @@ function SettingsSection() {
           email: email || undefined,
           deliveryEnabled,
           maxDeliveryRadiusKm,
-          freeDeliveryThresholdInCents: freeDeliveryThreshold
-            ? Math.round(parseFloat(freeDeliveryThreshold) * 100)
+          deliveryOffsetMode,
+          deliveryOffsetAmountInCents: deliveryOffsetAmount
+            ? Math.round(parseFloat(deliveryOffsetAmount) * 100)
             : undefined,
         },
         token,
@@ -162,20 +211,101 @@ function SettingsSection() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">
-                      Free delivery threshold ($)
+                      Delivery fee policy
                     </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      placeholder="e.g. 50.00"
-                      value={freeDeliveryThreshold}
-                      onChange={(e) => setFreeDeliveryThreshold(e.target.value)}
-                      className="w-40 rounded border border-[var(--color-border)] px-3 py-2 text-sm"
-                    />
-                    <p className="mt-1 text-xs text-[var(--color-muted)]">Leave empty for no free delivery threshold.</p>
+                    <select
+                      value={deliveryOffsetMode}
+                      onChange={(e) => setDeliveryOffsetMode(e.target.value as DeliveryOffsetMode)}
+                      className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm"
+                    >
+                      <option value="PASSTHROUGH">Customer pays the full delivery fee</option>
+                      <option value="ABSORB_ALL">Restaurant covers delivery (free for customer)</option>
+                      <option value="FIXED_OFFSET">Restaurant covers a fixed amount</option>
+                      <option value="FREE_OVER_THRESHOLD">Free delivery over a subtotal threshold</option>
+                    </select>
+                    <p className="mt-1 text-xs text-[var(--color-muted)]">
+                      DoorDash quotes the actual delivery cost (~$8.50). This setting decides what slice of that the customer sees at checkout.
+                    </p>
                   </div>
+                  {(deliveryOffsetMode === 'FIXED_OFFSET' || deliveryOffsetMode === 'FREE_OVER_THRESHOLD') && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">
+                        {deliveryOffsetMode === 'FIXED_OFFSET' ? 'Amount restaurant absorbs ($)' : 'Free delivery over subtotal ($)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.01}
+                        placeholder={deliveryOffsetMode === 'FIXED_OFFSET' ? 'e.g. 2.00' : 'e.g. 30.00'}
+                        value={deliveryOffsetAmount}
+                        onChange={(e) => setDeliveryOffsetAmount(e.target.value)}
+                        className="w-40 rounded border border-[var(--color-border)] px-3 py-2 text-sm"
+                      />
+                    </div>
+                  )}
                 </>
+              )}
+            </div>
+          </section>
+
+          {/* Payments */}
+          <section>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Payments</h2>
+            <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+              {connectLoading ? (
+                <p className="text-sm text-[var(--color-muted)]">Loading payment status...</p>
+              ) : !connectStatus ? (
+                <p className="text-sm text-red-600">{connectError ?? 'Unable to load payment status.'}</p>
+              ) : connectStatus.onboardingComplete && connectStatus.chargesEnabled && connectStatus.payoutsEnabled ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-6 items-center rounded-full bg-green-100 px-2.5 text-xs font-semibold text-green-700">
+                      Connected
+                    </span>
+                    <span className="text-sm text-[var(--color-primary)]">Stripe is set up and ready to accept payments.</span>
+                  </div>
+                  <button
+                    onClick={handleStartConnect}
+                    disabled={connectStarting}
+                    className="text-xs font-medium text-[var(--color-muted)] underline hover:text-[var(--color-primary)] disabled:opacity-50"
+                  >
+                    {connectStarting ? 'Opening Stripe...' : 'Update Stripe details'}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <div className="mb-1 flex items-center gap-2">
+                      <span className="inline-flex h-6 items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-700">
+                        {connectStatus.connected ? 'Action required' : 'Not connected'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[var(--color-primary)]">
+                      {connectStatus.connected
+                        ? 'Finish your Stripe setup to start accepting payments.'
+                        : 'Connect a Stripe account so customers can pay and you can receive payouts.'}
+                    </p>
+                    {connectStatus.connected && connectStatus.requirements && connectStatus.requirements.length > 0 && (
+                      <ul className="mt-2 list-disc pl-5 text-xs text-[var(--color-muted)]">
+                        {connectStatus.requirements.map((r) => (
+                          <li key={r}>{r.replace(/_/g, ' ')}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <button
+                    onClick={handleStartConnect}
+                    disabled={connectStarting}
+                    className="rounded bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {connectStarting
+                      ? 'Opening Stripe...'
+                      : connectStatus.connected
+                        ? 'Continue Stripe setup'
+                        : 'Connect with Stripe'}
+                  </button>
+                  {connectError && <p className="text-xs text-red-600">{connectError}</p>}
+                </div>
               )}
             </div>
           </section>

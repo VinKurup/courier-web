@@ -4,12 +4,21 @@ import { useState, useEffect } from 'react'
 import {
   fetchRestaurantBySlug,
   fetchMenuBySlug,
+  fetchDeliveryQuote,
   createOrder,
   formatPrice,
   cartKey,
   cartItemTotal,
 } from '#/lib/api'
-import type { MenuItem, CartItem, SelectedModifier, Restaurant, MenuCategory, StorefrontTheme } from '#/lib/api'
+import type {
+  MenuItem,
+  CartItem,
+  SelectedModifier,
+  Restaurant,
+  MenuCategory,
+  StorefrontTheme,
+  DeliveryQuote,
+} from '#/lib/api'
 import { ModifierModal } from '#/components/ModifierModal'
 import { SectionRenderer } from '#/components/storefront/SectionRenderer'
 
@@ -45,7 +54,6 @@ export const Route = createFileRoute('/restaurants/$slug')({
   }),
 })
 
-const DELIVERY_FEE_CENTS = 599 // TODO: replace with dynamic quote
 const TAX_RATE = 0.05 // 5% GST — TODO: use item-level tax rates
 
 /** Apply theme CSS vars and load Google Fonts */
@@ -147,6 +155,8 @@ function MenuAndCart({ restaurant, categories }: { restaurant: Restaurant; categ
   const [orderPlaced, setOrderPlaced] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [modifierItem, setModifierItem] = useState<MenuItem | null>(null)
+  const [deliveryQuote, setDeliveryQuote] = useState<DeliveryQuote | null>(null)
+  const [quoteLoading, setQuoteLoading] = useState(false)
 
   const handleAddItem = (item: MenuItem) => {
     if (item.modifierGroups.length > 0) {
@@ -189,8 +199,42 @@ function MenuAndCart({ restaurant, categories }: { restaurant: Restaurant; categ
 
   const subtotalCents = cart.reduce((sum, c) => sum + cartItemTotal(c), 0)
   const taxCents = Math.round(subtotalCents * TAX_RATE)
-  const deliveryFeeCents = cart.length > 0 ? DELIVERY_FEE_CENTS : 0
+  const deliveryFeeCents = deliveryQuote?.available ? deliveryQuote.customerDeliveryLineInCents : 0
+  const courierCostCents = deliveryQuote?.available ? deliveryQuote.courierCostInCents : 0
   const totalCents = subtotalCents + taxCents + deliveryFeeCents
+
+  // Fetch a delivery quote when the customer has entered enough info. Debounced 600ms.
+  useEffect(() => {
+    if (subtotalCents <= 0 || !customerAddress || !customerPhone) {
+      setDeliveryQuote(null)
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(() => {
+      setQuoteLoading(true)
+      fetchDeliveryQuote({
+        restaurantId: restaurant.id,
+        address: customerAddress,
+        lat: 53.5461, // TODO: geocode address
+        lng: -113.4937,
+        subtotalInCents: subtotalCents,
+        phone: customerPhone,
+      })
+        .then((q) => {
+          if (!cancelled) setDeliveryQuote(q)
+        })
+        .catch(() => {
+          if (!cancelled) setDeliveryQuote(null)
+        })
+        .finally(() => {
+          if (!cancelled) setQuoteLoading(false)
+        })
+    }, 600)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [restaurant.id, customerAddress, customerPhone, subtotalCents])
 
   const filteredCategories = activeCategory
     ? categories.filter((c) => c.id === activeCategory)
@@ -227,6 +271,7 @@ function MenuAndCart({ restaurant, categories }: { restaurant: Restaurant; categ
         subtotalInCents: subtotalCents,
         taxInCents: taxCents,
         deliveryFeeInCents: deliveryFeeCents,
+        courierCostInCents: courierCostCents,
         totalInCents: totalCents,
       })
       setOrderPlaced(true)
@@ -415,7 +460,19 @@ function MenuAndCart({ restaurant, categories }: { restaurant: Restaurant; categ
                   </div>
                   <div className="flex justify-between text-[var(--color-muted)]">
                     <span>Delivery fee</span>
-                    <span>{formatPrice(deliveryFeeCents)}</span>
+                    <span>
+                      {quoteLoading
+                        ? '…'
+                        : !customerAddress || !customerPhone
+                          ? 'Enter address & phone'
+                          : deliveryQuote && !deliveryQuote.available
+                            ? deliveryQuote.reason === 'out_of_range'
+                              ? 'Out of range'
+                              : deliveryQuote.reason === 'delivery_disabled'
+                                ? 'Pickup only'
+                                : 'Unavailable'
+                            : formatPrice(deliveryFeeCents)}
+                    </span>
                   </div>
                   <div className="flex justify-between font-semibold text-[var(--color-primary)]">
                     <span>Total</span>
@@ -453,10 +510,14 @@ function MenuAndCart({ restaurant, categories }: { restaurant: Restaurant; categ
 
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || !deliveryQuote?.available}
                     className="w-full rounded bg-[var(--color-primary)] py-3 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:opacity-50"
                   >
-                    {submitting ? 'Placing order...' : `Place Order — ${formatPrice(totalCents)}`}
+                    {submitting
+                      ? 'Placing order...'
+                      : !deliveryQuote?.available
+                        ? 'Delivery unavailable'
+                        : `Place Order — ${formatPrice(totalCents)}`}
                   </button>
                 </form>
               </>
