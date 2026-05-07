@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { useAuth } from '@clerk/react'
@@ -108,21 +108,18 @@ function MenuSection() {
 
   if (!restaurant) {
     return (
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex flex-1 items-center justify-center">
-          <div className="text-center">
-            <h2 className="mb-2 font-serif text-xl font-bold text-[var(--color-primary)]">No restaurant yet</h2>
-            <p className="text-sm text-[var(--color-muted)]">
-              Use the assistant to create your first restaurant location.
-            </p>
-          </div>
-        </div>
-        <div className="w-96 shrink-0">
-          <AgentChat
-            context={MENU_CONTEXT}
-            onDataChange={() => queryClient.invalidateQueries({ queryKey: ['my-restaurants'] })}
-            suggestedPrompts={EMPTY_MENU_PROMPTS}
-          />
+      <div className="flex flex-1 items-center justify-center">
+        <div className="max-w-md text-center">
+          <h2 className="mb-2 font-serif text-xl font-bold text-[var(--color-primary)]">No restaurant yet</h2>
+          <p className="mb-5 text-sm text-[var(--color-muted)]">
+            Set up your restaurant location to start building your menu and accepting orders.
+          </p>
+          <Link
+            to="/dashboard/setup"
+            className="inline-block rounded bg-[var(--color-primary)] px-5 py-2.5 text-sm font-semibold text-white no-underline transition hover:bg-gray-800"
+          >
+            Set up your restaurant
+          </Link>
         </div>
       </div>
     )

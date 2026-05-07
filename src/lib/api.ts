@@ -353,6 +353,37 @@ export async function updateStorefront(
   return res.json()
 }
 
+/** Create a restaurant (and ensure a Storefront row) for the authenticated org. */
+export async function createRestaurant(
+  data: {
+    name: string
+    slug: string
+    address: string
+    address2?: string
+    city: string
+    province: string
+    postalCode: string
+    country?: string
+    phone: string
+    email?: string
+  },
+  token: string,
+): Promise<Restaurant> {
+  const res = await fetch(`${API_URL}/v1/restaurants`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `Failed to create restaurant (${res.status})`)
+  }
+  return res.json()
+}
+
 /** Reorder categories for a restaurant (authenticated) */
 export async function reorderCategories(
   restaurantId: string,

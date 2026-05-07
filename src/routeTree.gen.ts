@@ -17,6 +17,7 @@ import { Route as PowerIndexRouteImport } from './routes/power/index'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
 import { Route as DashboardStorefrontRouteImport } from './routes/dashboard/storefront'
+import { Route as DashboardSetupRouteImport } from './routes/dashboard/setup'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settings'
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard/orders'
 import { Route as DashboardMenuRouteImport } from './routes/dashboard/menu'
@@ -61,6 +62,11 @@ const DashboardStorefrontRoute = DashboardStorefrontRouteImport.update({
   path: '/storefront',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardSetupRoute = DashboardSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account': typeof AccountIndexRoute
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
+  '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
@@ -126,6 +135,7 @@ export interface FileRouteTypes {
     | '/dashboard/menu'
     | '/dashboard/orders'
     | '/dashboard/settings'
+    | '/dashboard/setup'
     | '/dashboard/storefront'
     | '/power/$orgId'
     | '/account/'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/dashboard/menu'
     | '/dashboard/orders'
     | '/dashboard/settings'
+    | '/dashboard/setup'
     | '/dashboard/storefront'
     | '/power/$orgId'
     | '/account'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/dashboard/menu'
     | '/dashboard/orders'
     | '/dashboard/settings'
+    | '/dashboard/setup'
     | '/dashboard/storefront'
     | '/power/$orgId'
     | '/account/'
@@ -223,6 +235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardStorefrontRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/setup': {
+      id: '/dashboard/setup'
+      path: '/setup'
+      fullPath: '/dashboard/setup'
+      preLoaderRoute: typeof DashboardSetupRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/settings': {
       id: '/dashboard/settings'
       path: '/settings'
@@ -251,6 +270,7 @@ interface DashboardRouteRouteChildren {
   DashboardMenuRoute: typeof DashboardMenuRoute
   DashboardOrdersRoute: typeof DashboardOrdersRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
+  DashboardSetupRoute: typeof DashboardSetupRoute
   DashboardStorefrontRoute: typeof DashboardStorefrontRoute
 }
 
@@ -258,6 +278,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardMenuRoute: DashboardMenuRoute,
   DashboardOrdersRoute: DashboardOrdersRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,
+  DashboardSetupRoute: DashboardSetupRoute,
   DashboardStorefrontRoute: DashboardStorefrontRoute,
 }
 
