@@ -4,6 +4,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 export type DeliveryOffsetMode = 'PASSTHROUGH' | 'ABSORB_ALL' | 'FIXED_OFFSET' | 'FREE_OVER_THRESHOLD'
 
+export type PaymentMethod = 'ONLINE' | 'IN_STORE'
+
 export interface Restaurant {
   id: string
   name: string
@@ -24,6 +26,7 @@ export interface Restaurant {
   maxDeliveryRadiusKm?: number
   deliveryOffsetMode?: DeliveryOffsetMode
   deliveryOffsetAmountInCents?: number
+  acceptedPaymentMethods: PaymentMethod[]
   organization?: {
     id: string
     brandProfile?: Record<string, unknown>
@@ -431,7 +434,7 @@ export async function fetchOrders(restaurantId: string, token: string, status?: 
 /** Update restaurant details (authenticated) */
 export async function updateRestaurant(
   restaurantId: string,
-  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'deliveryOffsetMode' | 'deliveryOffsetAmountInCents'>>,
+  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'deliveryOffsetMode' | 'deliveryOffsetAmountInCents' | 'acceptedPaymentMethods'>>,
   token: string,
 ): Promise<Restaurant> {
   const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}`, {

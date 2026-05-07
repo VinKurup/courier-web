@@ -9,6 +9,7 @@ import {
   type Restaurant,
   type ConnectStatus,
   type DeliveryOffsetMode,
+  type PaymentMethod,
 } from '#/lib/api'
 
 export const Route = createFileRoute('/dashboard/settings')({
@@ -40,6 +41,8 @@ function SettingsSection() {
   const [maxDeliveryRadiusKm, setMaxDeliveryRadiusKm] = useState(10)
   const [deliveryOffsetMode, setDeliveryOffsetMode] = useState<DeliveryOffsetMode>('PASSTHROUGH')
   const [deliveryOffsetAmount, setDeliveryOffsetAmount] = useState('')
+  const [acceptOnline, setAcceptOnline] = useState(true)
+  const [acceptInStore, setAcceptInStore] = useState(true)
 
   useEffect(() => {
     ;(async () => {
@@ -64,6 +67,9 @@ function SettingsSection() {
             ? (rest.deliveryOffsetAmountInCents / 100).toFixed(2)
             : '',
         )
+        const methods = rest.acceptedPaymentMethods ?? ['ONLINE', 'IN_STORE']
+        setAcceptOnline(methods.includes('ONLINE'))
+        setAcceptInStore(methods.includes('IN_STORE'))
       }
       setLoading(false)
     })()
@@ -103,11 +109,19 @@ function SettingsSection() {
 
   const handleSave = async () => {
     if (!restaurant) return
+    if (!acceptOnline && !acceptInStore) {
+      alert('Select at least one accepted payment method.')
+      return
+    }
     setSaving(true)
     setSaved(false)
     try {
       const token = await getToken()
       if (!token) return
+      const acceptedPaymentMethods: PaymentMethod[] = [
+        ...(acceptOnline ? (['ONLINE'] as const) : []),
+        ...(acceptInStore ? (['IN_STORE'] as const) : []),
+      ]
       const updated = await updateRestaurant(
         restaurant.id,
         {
@@ -124,6 +138,7 @@ function SettingsSection() {
           deliveryOffsetAmountInCents: deliveryOffsetAmount
             ? Math.round(parseFloat(deliveryOffsetAmount) * 100)
             : undefined,
+          acceptedPaymentMethods,
         },
         token,
       )
@@ -248,9 +263,40 @@ function SettingsSection() {
             </div>
           </section>
 
-          {/* Payments */}
+          {/* Accepted payment methods */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Payments</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Accepted at checkout</h2>
+            <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-white p-5">
+              <p className="text-xs text-[var(--color-muted)]">
+                Choose how customers can pay on your storefront. At least one must be enabled.
+              </p>
+              <label className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={acceptOnline}
+                  onChange={(e) => setAcceptOnline(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                <span className="text-sm font-medium text-[var(--color-primary)]">Pay online (Stripe)</span>
+              </label>
+              <label className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={acceptInStore}
+                  onChange={(e) => setAcceptInStore(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                <span className="text-sm font-medium text-[var(--color-primary)]">Pay in-store at pickup</span>
+              </label>
+              {!acceptOnline && !acceptInStore && (
+                <p className="text-xs text-red-600">Select at least one payment method.</p>
+              )}
+            </div>
+          </section>
+
+          {/* Stripe Connect */}
+          <section>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Stripe Connect</h2>
             <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
               {connectLoading ? (
                 <p className="text-sm text-[var(--color-muted)]">Loading payment status...</p>
