@@ -155,41 +155,47 @@ export async function fetchMenuBySlug(slug: string): Promise<MenuCategory[]> {
   return res.json()
 }
 
-export async function createOrder(order: {
-  restaurantId: string
-  type?: 'DELIVERY' | 'PICKUP' | 'DINE_IN'
-  customerName: string
-  customerPhone: string
-  customerEmail?: string
-  deliveryAddress?: string
-  deliveryLat?: number
-  deliveryLng?: number
-  deliveryNotes?: string
-  items: Array<{
-    menuItemId?: string
-    name: string
-    quantity: number
-    unitPriceInCents: number
-    notes?: string
-    modifiers?: Array<{
-      modifierId?: string
+export async function createOrder(
+  order: {
+    restaurantId: string
+    type?: 'DELIVERY' | 'PICKUP' | 'DINE_IN'
+    customerName: string
+    customerPhone: string
+    customerEmail?: string
+    deliveryAddress?: string
+    deliveryLat?: number
+    deliveryLng?: number
+    deliveryNotes?: string
+    items: Array<{
+      menuItemId?: string
       name: string
-      priceInCents: number
-      quantity?: number
+      quantity: number
+      unitPriceInCents: number
+      notes?: string
+      modifiers?: Array<{
+        modifierId?: string
+        name: string
+        priceInCents: number
+        quantity?: number
+      }>
     }>
-  }>
-  subtotalInCents: number
-  taxInCents: number
-  deliveryFeeInCents?: number
-  courierCostInCents?: number
-  tipInCents?: number
-  discountInCents?: number
-  totalInCents: number
-  notes?: string
-}) {
+    subtotalInCents: number
+    taxInCents: number
+    deliveryFeeInCents?: number
+    courierCostInCents?: number
+    tipInCents?: number
+    discountInCents?: number
+    totalInCents: number
+    notes?: string
+  },
+  /** Optional shopper Clerk token. If present, the order is linked to the shopper's account and accrues loyalty. */
+  shopperToken?: string | null,
+) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (shopperToken) headers.Authorization = `Bearer ${shopperToken}`
   const res = await fetch(`${API_URL}/v1/orders`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(order),
   })
   if (!res.ok) throw new Error('Failed to place order')
@@ -299,6 +305,26 @@ export async function fetchStorefront(token: string): Promise<Storefront & { sub
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!res.ok) throw new Error('Failed to fetch storefront')
+  return res.json()
+}
+
+export type CustomDomainPhase = 'pending_dns' | 'pending_ssl' | 'active' | 'error'
+
+export interface CustomDomainStatusResponse {
+  connected: boolean
+  domain?: string
+  status?: { phase: CustomDomainPhase; verificationErrors?: string[] }
+  cnameTarget?: string
+}
+
+/** Re-poll Cloudflare for the current cert/DNS status of the org's custom domain. */
+export async function fetchCustomDomainStatus(
+  token: string,
+): Promise<CustomDomainStatusResponse> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/custom-domain/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch domain status')
   return res.json()
 }
 
@@ -536,6 +562,54 @@ export async function updateMenuItemStatus(
     body: JSON.stringify({ status }),
   })
   if (!res.ok) throw new Error('Failed to update item status')
+}
+
+// ─── Shopper Account ───────────────────────────────────────────────────────
+
+export interface ShopperProfile {
+  id: string
+  email: string | null
+  firstName: string | null
+  lastName: string | null
+  imageUrl: string | null
+  loyalty: ShopperLoyalty[]
+}
+
+export interface ShopperLoyalty {
+  customerId: string
+  organizationId: string
+  restaurants: Array<{ id: string; name: string; slug: string }>
+  loyaltyPoints: number
+  totalOrders: number
+  totalSpentInCents: number
+}
+
+export interface ShopperOrder extends Omit<Order, 'assignments'> {
+  restaurant: { id: string; name: string; slug: string }
+}
+
+export async function fetchShopperMe(token: string): Promise<ShopperProfile> {
+  const res = await fetch(`${API_URL}/v1/shopper/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch shopper profile')
+  return res.json()
+}
+
+export async function fetchShopperOrders(token: string): Promise<ShopperOrder[]> {
+  const res = await fetch(`${API_URL}/v1/shopper/orders`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch shopper orders')
+  return res.json()
+}
+
+export async function fetchShopperLoyalty(token: string): Promise<ShopperLoyalty[]> {
+  const res = await fetch(`${API_URL}/v1/shopper/loyalty`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch loyalty')
+  return res.json()
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

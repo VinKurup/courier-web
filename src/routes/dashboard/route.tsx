@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, Link, useMatchRoute } from '@tanstack/react-router'
-import { SignIn, OrganizationList, useAuth, UserButton } from '@clerk/react'
+import { SignIn, OrganizationList, OrganizationSwitcher, useAuth, UserButton } from '@clerk/react'
 
 export const Route = createFileRoute('/dashboard')({
   component: DashboardLayout,
@@ -66,6 +66,15 @@ function DashboardLayout() {
           <Link to="/dashboard/menu" className="font-serif text-lg font-bold text-[var(--color-primary)] no-underline">
             RunYourTable
           </Link>
+        </div>
+
+        {/* Org switcher */}
+        <div className="border-b border-[var(--color-border)] px-3 py-3">
+          <OrganizationSwitcher
+            hidePersonal
+            afterSelectOrganizationUrl="/dashboard/menu"
+            appearance={{ elements: { rootBox: 'w-full', organizationSwitcherTrigger: 'w-full justify-between' } }}
+          />
         </div>
 
         {/* Section nav */}

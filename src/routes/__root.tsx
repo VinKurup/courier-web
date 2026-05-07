@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   useMatches,
 } from '@tanstack/react-router'
+import { ClerkProvider } from '@clerk/react'
 
 import Header from '../components/Header'
 import Footer from '../components/Footer'
@@ -19,19 +20,28 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
 function RootLayout() {
   const matches = useMatches()
-  const isAppShell = matches.some(
+  const isOperator = matches.some(
     (m) => m.fullPath.startsWith('/dashboard') || m.fullPath.startsWith('/power'),
   )
 
-  if (isAppShell) {
-    return <Outlet />
-  }
+  // Swap Clerk app based on the route subtree. Operator paths use the
+  // existing Clerk app; everything else (storefront + shopper account) uses
+  // the shopper Clerk app.
+  const publishableKey = isOperator
+    ? import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
+    : import.meta.env.VITE_SHOPPER_CLERK_PUBLISHABLE_KEY
 
   return (
-    <>
-      <Header />
-      <Outlet />
-      <Footer />
-    </>
+    <ClerkProvider key={isOperator ? 'operator' : 'shopper'} publishableKey={publishableKey}>
+      {isOperator ? (
+        <Outlet />
+      ) : (
+        <>
+          <Header />
+          <Outlet />
+          <Footer />
+        </>
+      )}
+    </ClerkProvider>
   )
 }

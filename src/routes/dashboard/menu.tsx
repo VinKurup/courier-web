@@ -132,22 +132,9 @@ function MenuSection() {
     <div className="flex flex-1 overflow-hidden">
       {/* Main content: state panel */}
       <div className="flex-1 overflow-y-auto bg-white p-6">
-        <div className="mb-6 flex items-start justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
-            <p className="text-sm text-[var(--color-muted)]">{restaurant.name}</p>
-          </div>
-          <a
-            href={`/restaurants/${restaurant.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-          >
-            View live
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M14 3h7m0 0v7m0-7L10 14" />
-            </svg>
-          </a>
+        <div className="mb-6">
+          <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
+          <p className="text-sm text-[var(--color-muted)]">{restaurant.name}</p>
         </div>
         <MenuStatePanel
           categories={categories ?? []}

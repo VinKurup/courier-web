@@ -2,9 +2,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useAuth } from '@clerk/react'
-import { fetchStorefront, fetchMyRestaurants, updateStorefront } from '#/lib/api'
-import type { Storefront } from '#/lib/api'
+import { fetchStorefront, fetchMyRestaurants, updateStorefront, fetchCustomDomainStatus } from '#/lib/api'
+import type { Storefront, CustomDomainPhase } from '#/lib/api'
 import { AgentChat } from '#/components/dashboard/AgentChat'
+import { ImagePicker } from '#/components/ImagePicker'
 
 export const Route = createFileRoute('/dashboard/storefront')({
   component: StorefrontSection,
@@ -63,7 +64,16 @@ function StorefrontSection() {
     )
   }
 
-  const publicUrl = restaurant?.slug ? `/restaurants/${restaurant.slug}` : null
+  // Storefronts now live on their own subdomain (or custom domain). Build the
+  // URL from the storefront's subdomain; fall back to the customDomain if set.
+  // VITE_STOREFRONT_BASE_DOMAIN: e.g. "runyourtable.com" in prod, "localhost:5174" in dev.
+  const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || 'localhost:5174'
+  const protocol = baseDomain.startsWith('localhost') ? 'http' : 'https'
+  const publicUrl = storefront?.customDomain
+    ? `https://${storefront.customDomain}`
+    : storefront?.subdomain
+      ? `${protocol}://${storefront.subdomain}.${baseDomain}`
+      : null
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -165,11 +175,7 @@ function StorefrontPanel({
               Open
             </a>
           </div>
-          {storefront?.customDomain && (
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
-              Custom domain: {storefront.customDomain}
-            </p>
-          )}
+          {storefront?.customDomain && <CustomDomainStatus />}
         </div>
       )}
 
@@ -206,6 +212,15 @@ function StorefrontPanel({
         </div>
       </div>
 
+      {/* Image upload — drop a photo, copy the URL into the agent chat */}
+      <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+        <h3 className="mb-1 font-semibold text-[var(--color-primary)]">Upload an image</h3>
+        <p className="mb-3 text-sm text-[var(--color-muted)]">
+          Drop a photo to host it on our CDN, then paste the URL into the assistant — "use this for the hero".
+        </p>
+        <ImagePicker />
+      </div>
+
       {/* SEO */}
       <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
         <h3 className="mb-3 font-semibold text-[var(--color-primary)]">SEO</h3>
@@ -229,6 +244,59 @@ function StorefrontPanel({
       </div>
     </div>
   )
+}
+
+/**
+ * Status pill for the org's custom domain. Polls every 10s while in a transient
+ * state (pending_dns / pending_ssl) so the user sees progress without refreshing.
+ */
+function CustomDomainStatus() {
+  const { getToken } = useAuth()
+  const { data } = useQuery({
+    queryKey: ['custom-domain-status'],
+    queryFn: async () => {
+      const token = await getToken()
+      if (!token) throw new Error('Not authenticated')
+      return fetchCustomDomainStatus(token)
+    },
+    refetchInterval: (q) => {
+      const phase = q.state.data?.status?.phase
+      return phase === 'pending_dns' || phase === 'pending_ssl' ? 10_000 : false
+    },
+  })
+
+  if (!data?.connected || !data.status) return null
+  const phase = data.status.phase
+  const tone = PHASE_TONES[phase]
+
+  return (
+    <div className="mt-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-[var(--color-muted)]">Custom domain</p>
+          <p className="text-sm font-semibold text-[var(--color-primary)]">{data.domain}</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${tone.classes}`}>
+          {tone.label}
+        </span>
+      </div>
+      {phase !== 'active' && data.cnameTarget && (
+        <p className="mt-2 text-xs text-[var(--color-muted)]">
+          DNS target: <code className="text-[var(--color-primary)]">{data.cnameTarget}</code>
+        </p>
+      )}
+      {phase === 'error' && data.status.verificationErrors?.length ? (
+        <p className="mt-2 text-xs text-red-600">{data.status.verificationErrors[0]}</p>
+      ) : null}
+    </div>
+  )
+}
+
+const PHASE_TONES: Record<CustomDomainPhase, { label: string; classes: string }> = {
+  pending_dns: { label: 'Waiting for DNS', classes: 'bg-amber-100 text-amber-700' },
+  pending_ssl: { label: 'Issuing SSL…', classes: 'bg-blue-100 text-blue-700' },
+  active: { label: 'Live', classes: 'bg-emerald-100 text-emerald-700' },
+  error: { label: 'Error', classes: 'bg-red-100 text-red-700' },
 }
 
 function ThemeField({ label, value, isColor = true }: { label: string; value?: string; isColor?: boolean }) {
