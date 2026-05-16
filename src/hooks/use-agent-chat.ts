@@ -46,7 +46,7 @@ export type StreamingBlock =
 interface SendOpts {
   message: string
   context?: string
-  agentType?: 'default' | 'storefront'
+  agentType: 'storefront' | 'promo' | 'menu'
   model: string
   sessionId: string
   getToken: () => Promise<string | null>
@@ -65,9 +65,9 @@ async function sendAgentMessage(opts: SendOpts): Promise<void> {
     message: opts.message,
     model: opts.model,
     sessionId: opts.sessionId,
+    agentType: opts.agentType,
   }
   if (opts.context) body.context = opts.context
-  if (opts.agentType) body.agentType = opts.agentType
 
   const res = await fetch(`${API_URL}/v1/agent/chat`, {
     method: 'POST',
@@ -197,27 +197,27 @@ function blocksToMessages(blocks: StreamingBlock[]): AgentMessage[] {
 
 interface UseAgentChatOptions {
   sessionId?: string
-  agentType?: 'default' | 'storefront'
+  agentType: 'storefront' | 'promo' | 'menu'
   onDataChange?: () => void
 }
 
-export function useAgentChat(options?: UseAgentChatOptions) {
+export function useAgentChat(options: UseAgentChatOptions) {
   const { getToken } = useAuth()
   const [messages, setMessages] = useState<AgentMessage[]>([])
   const [streamingBlocks, setStreamingBlocks] = useState<StreamingBlock[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [sessionId, setSessionId] = useState<string | undefined>(options?.sessionId)
-  const onDataChangeRef = useRef(options?.onDataChange)
-  onDataChangeRef.current = options?.onDataChange
+  const [sessionId, setSessionId] = useState<string | undefined>(options.sessionId)
+  const onDataChangeRef = useRef(options.onDataChange)
+  onDataChangeRef.current = options.onDataChange
   const abortRef = useRef<AbortController | null>(null)
 
   // Sync sessionId from props
   useEffect(() => {
-    if (options?.sessionId && options.sessionId !== sessionId) {
+    if (options.sessionId && options.sessionId !== sessionId) {
       setSessionId(options.sessionId)
     }
-  }, [options?.sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [options.sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const createSession = useCallback(async (name: string): Promise<string> => {
     const token = await getToken()
@@ -260,7 +260,7 @@ export function useAgentChat(options?: UseAgentChatOptions) {
         await sendAgentMessage({
           message: text,
           context,
-          agentType: options?.agentType,
+          agentType: options.agentType,
           model: DEFAULT_MODEL,
           sessionId: sid,
           getToken,

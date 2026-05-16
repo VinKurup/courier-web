@@ -144,6 +144,7 @@ function MenuSection() {
       {/* Agent chat: narrow right panel */}
       <div className="w-96 shrink-0">
         <AgentChat
+          agentType="menu"
           context={`Restaurant ID: ${restaurant.id}\n\n${MENU_CONTEXT}`}
           onDataChange={handleDataChange}
           suggestedPrompts={(categories ?? []).length === 0 ? EMPTY_MENU_PROMPTS : POPULATED_MENU_PROMPTS}
@@ -293,6 +294,11 @@ function SortableCategory({
             <h3 className="font-semibold text-[var(--color-primary)]">{cat.name}</h3>
             {cat.description && (
               <p className="mt-0.5 text-sm text-[var(--color-muted)]">{cat.description}</p>
+            )}
+            {cat.availableFrom && cat.availableTo && (
+              <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+                Available {cat.availableFrom}&ndash;{cat.availableTo}
+              </p>
             )}
           </div>
           <div className="flex items-center gap-2">

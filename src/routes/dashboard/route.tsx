@@ -1,27 +1,45 @@
-import { createFileRoute, Outlet, Link, useMatchRoute } from '@tanstack/react-router'
-import { SignIn, OrganizationList, OrganizationSwitcher, useAuth, UserButton } from '@clerk/react'
+import {
+  createFileRoute,
+  Outlet,
+  Link,
+  useMatchRoute,
+} from "@tanstack/react-router";
+import {
+  SignIn,
+  OrganizationList,
+  OrganizationSwitcher,
+  useAuth,
+  UserButton,
+} from "@clerk/react";
 
-export const Route = createFileRoute('/dashboard')({
+export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
-})
+});
 
 const sections = [
-  { label: 'Menu', path: '/dashboard/menu' },
-  { label: 'Orders', path: '/dashboard/orders' },
-  { label: 'Storefront', path: '/dashboard/storefront' },
-  { label: 'Settings', path: '/dashboard/settings' },
-] as const
+  { label: "Orders", path: "/dashboard/orders" },
+  { label: "Reservations", path: "/dashboard/reservations" },
+  { label: "Menu", path: "/dashboard/menu" },
+  { label: "Promos", path: "/dashboard/promos", adminOnly: true },
+  { label: "Loyalty", path: "/dashboard/loyalty", adminOnly: true },
+  { label: "Settings", path: "/dashboard/settings" },
+  { label: "Storefront", path: "/dashboard/storefront" },
+] as const;
 
 function DashboardLayout() {
-  const { isSignedIn, isLoaded, orgId } = useAuth()
-  const matchRoute = useMatchRoute()
+  const { isSignedIn, isLoaded, orgId, orgRole } = useAuth();
+  const matchRoute = useMatchRoute();
+  const isAdmin = orgRole === "org:admin";
+  const visibleSections = sections.filter(
+    (s) => !("adminOnly" in s) || !s.adminOnly || isAdmin,
+  );
 
   if (!isLoaded) {
     return (
       <div className="flex h-screen items-center justify-center">
         <p className="text-sm text-[var(--color-muted)]">Loading...</p>
       </div>
-    )
+    );
   }
 
   // Step 1: Sign in
@@ -30,7 +48,7 @@ function DashboardLayout() {
       <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
         <SignIn routing="hash" fallbackRedirectUrl="/dashboard/menu" />
       </div>
-    )
+    );
   }
 
   // Step 2: Must belong to an organization — no self-serve org creation
@@ -54,7 +72,7 @@ function DashboardLayout() {
           </p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -63,7 +81,10 @@ function DashboardLayout() {
       <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--color-border)] bg-white">
         {/* Logo */}
         <div className="flex h-14 items-center border-b border-[var(--color-border)] px-5">
-          <Link to="/dashboard/menu" className="font-serif text-lg font-bold text-[var(--color-primary)] no-underline">
+          <Link
+            to="/dashboard/menu"
+            className="font-serif text-lg font-bold text-[var(--color-primary)] no-underline"
+          >
             RunYourTable
           </Link>
         </div>
@@ -73,27 +94,32 @@ function DashboardLayout() {
           <OrganizationSwitcher
             hidePersonal
             afterSelectOrganizationUrl="/dashboard/menu"
-            appearance={{ elements: { rootBox: 'w-full', organizationSwitcherTrigger: 'w-full justify-between' } }}
+            appearance={{
+              elements: {
+                rootBox: "w-full",
+                organizationSwitcherTrigger: "w-full justify-between",
+              },
+            }}
           />
         </div>
 
         {/* Section nav */}
         <nav className="flex-1 space-y-1 p-3">
-          {sections.map((s) => {
-            const isActive = matchRoute({ to: s.path, fuzzy: true })
+          {visibleSections.map((s) => {
+            const isActive = matchRoute({ to: s.path, fuzzy: true });
             return (
               <Link
                 key={s.path}
                 to={s.path}
                 className={`block rounded-lg px-3 py-2 text-sm font-medium no-underline transition ${
                   isActive
-                    ? 'bg-[var(--color-primary)] text-white'
-                    : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]'
+                    ? "bg-[var(--color-primary)] text-white"
+                    : "text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
                 }`}
               >
                 {s.label}
               </Link>
-            )
+            );
           })}
         </nav>
 
@@ -116,5 +142,5 @@ function DashboardLayout() {
         <Outlet />
       </div>
     </div>
-  )
+  );
 }

@@ -11,6 +11,7 @@ import {
   type DeliveryOffsetMode,
   type PaymentMethod,
 } from '#/lib/api'
+import { HoursSettings } from '#/components/dashboard/HoursSettings'
 
 export const Route = createFileRoute('/dashboard/settings')({
   component: SettingsSection,
@@ -193,6 +194,12 @@ function SettingsSection() {
                 <Field label="Email" value={email} onChange={setEmail} type="email" />
               </div>
             </div>
+          </section>
+
+          {/* Operating hours */}
+          <section>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Hours</h2>
+            <HoursSettings restaurantId={restaurant.id} />
           </section>
 
           {/* Delivery Settings */}

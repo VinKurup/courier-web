@@ -196,8 +196,8 @@ function SetupPage() {
         </form>
 
         <p className="mt-4 text-xs text-[var(--color-muted)]">
-          Heads up: Stripe Connect (to actually receive order payouts) and operating hours
-          are configured separately after this step.
+          Heads up: Stripe Connect (to actually receive order payouts) is configured
+          separately after this step. You can set operating hours in the Hours tab.
         </p>
       </div>
     </div>

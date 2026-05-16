@@ -52,8 +52,34 @@ export interface StorefrontTheme {
 
 export interface StorefrontSection {
   id: string
-  type: 'hero' | 'about' | 'featured' | 'menu' | 'cta' | 'gallery' | 'hours' | 'footer'
+  // 'footer' is legacy — top-level Storefront.footer is the supported path now.
+  // Kept in the union for backward-compat reads of existing pilot storefronts.
+  type: 'hero' | 'about' | 'featured' | 'menu' | 'cta' | 'gallery' | 'hours' | 'footer' | 'full_bleed_banner'
   props: Record<string, unknown>
+}
+
+export interface StorefrontNavItem {
+  label: string
+  /** Must match a section.id; renderer uses it as an in-page anchor. */
+  anchor: string
+}
+
+export interface StorefrontHeader {
+  logoUrl?: string
+  logoAssetId?: string
+  navItems?: StorefrontNavItem[]
+  sticky?: boolean
+}
+
+export interface StorefrontSocialLink {
+  platform: string
+  url: string
+}
+
+export interface StorefrontFooter {
+  text?: string
+  socialLinks?: StorefrontSocialLink[]
+  showPoweredBy?: boolean
 }
 
 export interface Storefront {
@@ -62,6 +88,8 @@ export interface Storefront {
   customDomain?: string
   theme?: StorefrontTheme
   sections?: StorefrontSection[]
+  header?: StorefrontHeader
+  footer?: StorefrontFooter
   seoTitle?: string
   seoDescription?: string
   faviconUrl?: string
@@ -104,6 +132,15 @@ export interface MenuCategory {
   name: string
   description?: string
   imageUrl?: string
+  isActive: boolean
+  // When false, the category renders in MenuDisplay (brand showcase) but is
+  // hidden from OrderFlow (the cart). Use for view-only categories like
+  // alcohol that aren't legal to sell online.
+  isOrderable: boolean
+  // Time-of-day availability in the restaurant's local timezone, "HH:MM" 24h.
+  // Both null = always available. If from > to, the window crosses midnight.
+  availableFrom: string | null
+  availableTo: string | null
   items: Array<{ item: MenuItem; sortOrder: number }>
 }
 
@@ -308,7 +345,37 @@ export async function fetchStorefront(token: string): Promise<Storefront & { sub
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!res.ok) throw new Error('Failed to fetch storefront')
-  return res.json()
+  const data = await res.json()
+  data.sections = normalizeSections(data.sections)
+  return data
+}
+
+// sections is a Prisma JsonValue column — the agent (via MCP update_storefront)
+// can write any JSON shape, including a stringified array. Recover when we can,
+// drop to [] otherwise, so consumers never see a non-array.
+function normalizeSections(raw: unknown): StorefrontSection[] {
+  if (Array.isArray(raw)) return raw as StorefrontSection[]
+  if (typeof raw === 'string') {
+    const parsed = parseLenient(raw)
+    if (Array.isArray(parsed)) return parsed as StorefrontSection[]
+  }
+  return []
+}
+
+// LLM-written JSON strings sometimes contain bogus escape sequences like `\s`
+// (the model meant `\n` but typo'd). Try strict parse first; on failure, strip
+// any backslash that isn't followed by a valid JSON escape character and retry.
+function parseLenient(raw: string): unknown {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    const repaired = raw.replace(/\\([^"\\/bfnrtu])/g, '$1')
+    try {
+      return JSON.parse(repaired)
+    } catch {
+      return null
+    }
+  }
 }
 
 export type CustomDomainPhase = 'pending_dns' | 'pending_ssl' | 'active' | 'error'
@@ -337,6 +404,9 @@ export async function updateStorefront(
     subdomain?: string
     customDomain?: string
     theme?: Record<string, unknown>
+    sections?: StorefrontSection[]
+    header?: StorefrontHeader | null
+    footer?: StorefrontFooter | null
     seoTitle?: string
     seoDescription?: string
     faviconUrl?: string
@@ -353,6 +423,125 @@ export async function updateStorefront(
     body: JSON.stringify(data),
   })
   if (!res.ok) throw new Error('Failed to update storefront')
+  return res.json()
+}
+
+// ─── Storefront asset library ──────────────────────────────────────────────
+
+export type StorefrontAssetKind = 'IMAGE' | 'COLOR' | 'FONT' | 'TEXT'
+
+export interface StorefrontImagePayload {
+  url: string
+  alt?: string
+}
+export interface StorefrontColorPayload {
+  hex: string
+  role: 'primary' | 'accent' | 'background' | 'text' | 'surface'
+}
+export interface StorefrontFontPayload {
+  family: string
+  role: 'heading' | 'body'
+}
+export interface StorefrontTextPayload {
+  content: string
+  kind: 'heading' | 'tagline' | 'paragraph' | 'hours' | 'address'
+}
+
+export interface StorefrontAsset {
+  id: string
+  organizationId: string
+  kind: StorefrontAssetKind
+  payload: StorefrontImagePayload | StorefrontColorPayload | StorefrontFontPayload | StorefrontTextPayload
+  sourceUrl?: string | null
+  sourcePage?: string | null
+  contextHint?: string | null
+  hidden: boolean
+  ingestionJobId?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface ListAssetsResponse {
+  count: number
+  assets: StorefrontAsset[]
+}
+
+export async function listStorefrontAssets(
+  token: string,
+  opts: { kind?: StorefrontAssetKind; includeHidden?: boolean; limit?: number } = {},
+): Promise<ListAssetsResponse> {
+  const params = new URLSearchParams()
+  if (opts.kind) params.set('kind', opts.kind)
+  if (opts.includeHidden) params.set('includeHidden', 'true')
+  if (opts.limit) params.set('limit', String(opts.limit))
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  const res = await fetch(`${API_URL}/v1/brand/storefront/assets${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to list storefront assets')
+  return res.json()
+}
+
+export async function updateStorefrontAsset(
+  id: string,
+  data: { hidden?: boolean; payload?: Record<string, unknown>; contextHint?: string },
+  token: string,
+): Promise<StorefrontAsset> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/assets/${id}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  })
+  if (!res.ok) throw new Error('Failed to update storefront asset')
+  return res.json()
+}
+
+export async function deleteStorefrontAsset(id: string, token: string): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/assets/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to delete storefront asset')
+}
+
+// ─── Storefront ingestion ──────────────────────────────────────────────────
+
+export interface IngestionJob {
+  id: string
+  organizationId: string
+  sourceUrl: string
+  status: 'pending' | 'crawling' | 'extracting' | 'ready' | 'failed' | 'applied'
+  errorMessage?: string | null
+  proposedTheme?: Record<string, unknown> | null
+  appliedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export async function startStorefrontIngest(url: string, token: string): Promise<IngestionJob> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/ingest`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ url }),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || 'Failed to start ingestion')
+  }
+  return res.json()
+}
+
+export async function getStorefrontIngestJob(jobId: string, token: string): Promise<IngestionJob> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/ingest/${jobId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to get ingestion job')
   return res.json()
 }
 
@@ -446,6 +635,192 @@ export async function updateRestaurant(
     body: JSON.stringify(data),
   })
   if (!res.ok) throw new Error('Failed to update restaurant')
+  return res.json()
+}
+
+// ─── Operating hours & exceptions ───────────────────────────────────────────
+
+export type DayOfWeek =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY'
+
+export interface OperatingHour {
+  id: string
+  restaurantId: string
+  dayOfWeek: DayOfWeek
+  openTime: string
+  closeTime: string
+  isDelivery: boolean
+  isPickup: boolean
+  isDineIn: boolean
+}
+
+export interface OperatingHourInput {
+  dayOfWeek: DayOfWeek
+  openTime: string
+  closeTime: string
+  isDelivery?: boolean
+  isPickup?: boolean
+  isDineIn?: boolean
+}
+
+export interface OperatingException {
+  id: string
+  restaurantId: string
+  date: string
+  isClosed: boolean
+  openTime: string | null
+  closeTime: string | null
+  reason: string | null
+  createdAt: string
+}
+
+export interface ExceptionDraft {
+  draftId: string
+  organizationId: string
+  restaurantId: string
+  date: string
+  isClosed: boolean
+  openTime: string | null
+  closeTime: string | null
+  reason: string | null
+  summary: string
+}
+
+export type ComposeExceptionResult =
+  | { ok: true; draft: ExceptionDraft }
+  | { ok: false; error: string; suggestions: string[] }
+
+export async function fetchOperatingHours(
+  restaurantId: string,
+  token: string,
+): Promise<OperatingHour[]> {
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/operating-hours`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok) throw new Error('Failed to fetch operating hours')
+  return res.json()
+}
+
+export async function setOperatingHours(
+  restaurantId: string,
+  hours: OperatingHourInput[],
+  token: string,
+): Promise<OperatingHour[]> {
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/operating-hours`,
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ hours }),
+    },
+  )
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to save hours')
+    throw new Error(body || 'Failed to save hours')
+  }
+  return res.json()
+}
+
+export async function fetchOperatingExceptions(
+  restaurantId: string,
+  token: string,
+  range?: { from?: string; to?: string },
+): Promise<OperatingException[]> {
+  const qs = new URLSearchParams()
+  if (range?.from) qs.set('from', range.from)
+  if (range?.to) qs.set('to', range.to)
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/operating-exceptions${suffix}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok) throw new Error('Failed to fetch exceptions')
+  return res.json()
+}
+
+export async function deleteOperatingException(
+  restaurantId: string,
+  exceptionId: string,
+  token: string,
+): Promise<void> {
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/operating-exceptions/${exceptionId}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  )
+  if (!res.ok) throw new Error('Failed to delete exception')
+}
+
+/**
+ * Magic composer for operating-hour exceptions: one plain-English sentence
+ * ("Canada Day closed", "Closing 5pm Friday for a private event") → one
+ * structured draft. The dashboard surfaces the draft as a card; the operator
+ * clicks Activate to call confirmExceptionDraft.
+ */
+export async function composeException(
+  restaurantId: string,
+  prompt: string,
+  token: string,
+  priorDraftId?: string,
+): Promise<ComposeExceptionResult> {
+  const res = await fetch(`${API_URL}/v1/operating-exceptions/compose`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ restaurantId, prompt, priorDraftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to compose exception')
+    throw new Error(body || 'Failed to compose exception')
+  }
+  return res.json()
+}
+
+export async function confirmExceptionDraft(
+  draftId: string,
+  token: string,
+): Promise<OperatingException> {
+  const res = await fetch(`${API_URL}/v1/operating-exceptions/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ draftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to confirm exception')
+    throw new Error(body || 'Failed to confirm exception')
+  }
+  return res.json()
+}
+
+export interface IsOpenResult {
+  isOpen: boolean
+  opensAt?: string
+  closesAt?: string
+  reason?: string
+}
+
+export async function fetchRestaurantIsOpen(
+  restaurantId: string,
+): Promise<IsOpenResult> {
+  const res = await fetch(`${API_URL}/v1/restaurants/public/${restaurantId}/is-open`)
+  if (!res.ok) throw new Error('Failed to fetch open status')
   return res.json()
 }
 
@@ -646,6 +1021,236 @@ export async function fetchShopperLoyalty(token: string): Promise<ShopperLoyalty
   return res.json()
 }
 
+// ─── Coupons / Promos ───────────────────────────────────────────────────────
+
+export type DiscountType = 'PERCENTAGE' | 'FIXED_AMOUNT' | 'BOGO'
+
+export interface CouponItemRestrictions {
+  menuItemIds?: string[]
+  categoryIds?: string[]
+}
+
+export interface CouponFreeItem {
+  menuItemId: string
+  quantity: number
+}
+
+export interface Coupon {
+  id: string
+  organizationId: string
+  code: string
+  description: string | null
+  discountType: DiscountType
+  discountValue: number
+  minOrderInCents: number | null
+  maxUsages: number | null
+  usageCount: number
+  perCustomerLimit: number | null
+  itemRestrictions: CouponItemRestrictions | null
+  freeItem: CouponFreeItem | null
+  startsAt: string | null
+  expiresAt: string | null
+  isActive: boolean
+  createdAt: string
+}
+
+/**
+ * The shape produced by both the magic composer (POST /v1/coupons/compose)
+ * and the agent's CreateCouponDraft / UpdateCouponDraft tools. The dashboard
+ * renders this as a confirm card — the operator clicks Activate (which calls
+ * /confirm with just the draftId) to commit. Server-side risk flags surface
+ * as chips and cannot be suppressed by the LLM.
+ */
+export interface CouponDraft {
+  draftId: string
+  organizationId: string
+  updateOfCouponId?: string
+  code: string
+  description: string | null
+  discountType: DiscountType
+  discountValue: number
+  minOrderInCents: number | null
+  maxUsages: number | null
+  perCustomerLimit: number | null
+  itemRestrictions: CouponItemRestrictions | null
+  freeItem: CouponFreeItem | null
+  startsAt: string | null
+  expiresAt: string | null
+  summary: string
+  riskFlags: string[]
+}
+
+export type ComposeCouponResult =
+  | { ok: true; draft: CouponDraft }
+  | { ok: false; error: string; suggestions: string[] }
+
+export async function fetchCoupons(token: string): Promise<Coupon[]> {
+  const res = await fetch(`${API_URL}/v1/coupons`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch coupons')
+  return res.json()
+}
+
+export async function toggleCoupon(id: string, token: string): Promise<Coupon> {
+  const res = await fetch(`${API_URL}/v1/coupons/${id}/toggle`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to toggle coupon')
+  return res.json()
+}
+
+export async function deleteCoupon(id: string, token: string): Promise<Coupon> {
+  const res = await fetch(`${API_URL}/v1/coupons/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to delete coupon')
+  return res.json()
+}
+
+export async function confirmCouponDraft(draftId: string, token: string): Promise<Coupon> {
+  const res = await fetch(`${API_URL}/v1/coupons/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ draftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to confirm coupon')
+    throw new Error(body || 'Failed to confirm coupon')
+  }
+  return res.json()
+}
+
+/**
+ * Magic composer: single LLM call → finished draft. The dashboard's
+ * PromoComposer surfaces the returned draft as a card; the operator clicks
+ * Activate to call confirmCouponDraft with the draftId.
+ *
+ * On failure (ambiguous prompt, gibberish, unresolvable item), returns
+ * { ok: false, error, suggestions } — the composer renders the error and
+ * suggestions inline without throwing.
+ */
+export async function composeCoupon(
+  prompt: string,
+  token: string,
+  priorDraftId?: string,
+): Promise<ComposeCouponResult> {
+  const res = await fetch(`${API_URL}/v1/coupons/compose`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ prompt, priorDraftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to compose coupon')
+    throw new Error(body || 'Failed to compose coupon')
+  }
+  return res.json()
+}
+
+// ─── Loyalty ────────────────────────────────────────────────────────────────
+
+export interface LoyaltyProgram {
+  id: string
+  organizationId: string
+  name: string
+  isActive: boolean
+  earnRatePointsPerDollar: number
+  redemptionRateCentsPerPoint: number
+  minRedemptionPoints: number
+  updatedAt: string
+  createdAt: string
+}
+
+export interface UpdateLoyaltyProgramInput {
+  name?: string
+  isActive?: boolean
+  earnRatePointsPerDollar?: number
+  redemptionRateCentsPerPoint?: number
+  minRedemptionPoints?: number
+}
+
+export async function fetchLoyaltyProgram(token: string): Promise<LoyaltyProgram> {
+  const res = await fetch(`${API_URL}/v1/loyalty/program`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch loyalty program')
+  return res.json()
+}
+
+export async function updateLoyaltyProgram(
+  input: UpdateLoyaltyProgramInput,
+  token: string,
+): Promise<LoyaltyProgram> {
+  const res = await fetch(`${API_URL}/v1/loyalty/program`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to update loyalty program')
+    throw new Error(body || 'Failed to update loyalty program')
+  }
+  return res.json()
+}
+
+export interface LoyaltyDraft {
+  draftId: string
+  organizationId: string
+  name: string
+  isActive: boolean
+  earnRatePointsPerDollar: number
+  redemptionRateCentsPerPoint: number
+  minRedemptionPoints: number
+  summary: string
+}
+
+export type ComposeLoyaltyResult =
+  | { ok: true; draft: LoyaltyDraft }
+  | { ok: false; error: string; suggestions: string[] }
+
+export async function composeLoyaltyProgram(prompt: string, token: string): Promise<ComposeLoyaltyResult> {
+  const res = await fetch(`${API_URL}/v1/loyalty/compose`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ prompt }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to compose loyalty program')
+    throw new Error(body || 'Failed to compose loyalty program')
+  }
+  return res.json()
+}
+
+export async function confirmLoyaltyDraft(draftId: string, token: string): Promise<LoyaltyProgram> {
+  const res = await fetch(`${API_URL}/v1/loyalty/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ draftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to confirm loyalty draft')
+    throw new Error(body || 'Failed to confirm loyalty draft')
+  }
+  return res.json()
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 export function formatPrice(cents: number): string {
@@ -665,4 +1270,206 @@ export function cartKey(menuItemId: string, modifiers: SelectedModifier[]): stri
 export function cartItemTotal(item: CartItem): number {
   const modifierTotal = item.modifiers.reduce((sum, m) => sum + m.priceInCents * m.quantity, 0)
   return (item.unitPriceInCents + modifierTotal) * item.qty
+}
+
+// ─── Reservations ───────────────────────────────────────────────────────────
+
+export type ReservationStatus = 'CONFIRMED' | 'CANCELLED' | 'NO_SHOW' | 'SEATED' | 'COMPLETED'
+export type ReservationSource = 'STAFF' | 'STOREFRONT'
+
+export interface Table {
+  id: string
+  restaurantId: string
+  name: string
+  seats: number
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Reservation {
+  id: string
+  organizationId: string
+  restaurantId: string
+  customerId: string | null
+  tableId: string | null
+  table?: Table | null
+  partySize: number
+  reservedAt: string
+  durationMinutes: number
+  customerName: string
+  customerPhone: string
+  customerEmail: string | null
+  notes: string | null
+  status: ReservationStatus
+  source: ReservationSource
+  cancelledAt: string | null
+  cancellationReason: string | null
+  seatedAt: string | null
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AvailabilitySlot {
+  time: string
+  available: boolean
+}
+
+export interface AvailabilityResult {
+  slots: AvailabilitySlot[]
+  partySizeUnsupported: boolean
+  closed: boolean
+}
+
+// Operator endpoints (Clerk JWT)
+
+export async function fetchReservations(
+  restaurantId: string,
+  token: string,
+  opts: { from?: string; to?: string; status?: ReservationStatus } = {},
+): Promise<Reservation[]> {
+  const params = new URLSearchParams()
+  if (opts.from) params.set('from', opts.from)
+  if (opts.to) params.set('to', opts.to)
+  if (opts.status) params.set('status', opts.status)
+  const qs = params.toString() ? `?${params}` : ''
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/reservations${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch reservations')
+  return res.json()
+}
+
+export interface CreateReservationInput {
+  partySize: number
+  reservedAt: string
+  customerName: string
+  customerPhone: string
+  customerEmail?: string
+  notes?: string
+  durationMinutes?: number
+}
+
+export async function createReservation(
+  restaurantId: string,
+  token: string,
+  dto: CreateReservationInput,
+): Promise<Reservation> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/reservations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(dto),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.message ?? 'Failed to create reservation')
+  }
+  return res.json()
+}
+
+export async function updateReservation(
+  id: string,
+  token: string,
+  dto: Partial<{
+    status: ReservationStatus
+    tableId: string | null
+    notes: string
+    cancellationReason: string
+    reservedAt: string
+    partySize: number
+    durationMinutes: number
+  }>,
+): Promise<Reservation> {
+  const res = await fetch(`${API_URL}/v1/reservations/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(dto),
+  })
+  if (!res.ok) throw new Error('Failed to update reservation')
+  return res.json()
+}
+
+export async function cancelReservation(id: string, token: string, reason?: string): Promise<Reservation> {
+  const res = await fetch(`${API_URL}/v1/reservations/${id}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(reason ? { reason } : {}),
+  })
+  if (!res.ok) throw new Error('Failed to cancel reservation')
+  return res.json()
+}
+
+// Tables
+
+export async function fetchTables(restaurantId: string, token: string): Promise<Table[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/tables`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch tables')
+  return res.json()
+}
+
+export async function createTable(
+  restaurantId: string,
+  token: string,
+  dto: { name: string; seats: number; sortOrder?: number },
+): Promise<Table> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/tables`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(dto),
+  })
+  if (!res.ok) throw new Error('Failed to create table')
+  return res.json()
+}
+
+export async function updateTable(
+  id: string,
+  token: string,
+  dto: Partial<{ name: string; seats: number; sortOrder: number; isActive: boolean }>,
+): Promise<Table> {
+  const res = await fetch(`${API_URL}/v1/tables/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(dto),
+  })
+  if (!res.ok) throw new Error('Failed to update table')
+  return res.json()
+}
+
+export async function deactivateTable(id: string, token: string): Promise<Table> {
+  const res = await fetch(`${API_URL}/v1/tables/${id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to deactivate table')
+  return res.json()
+}
+
+// Public storefront booking (slug-based, no auth)
+
+export async function fetchAvailability(
+  slug: string,
+  date: string,
+  partySize: number,
+): Promise<AvailabilityResult> {
+  const params = new URLSearchParams({ date, partySize: String(partySize) })
+  const res = await fetch(`${API_URL}/v1/storefront/${slug}/availability?${params}`)
+  if (!res.ok) throw new Error('Failed to fetch availability')
+  return res.json()
+}
+
+export async function bookReservation(slug: string, dto: CreateReservationInput): Promise<Reservation> {
+  const res = await fetch(`${API_URL}/v1/storefront/${slug}/reservations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dto),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.message ?? 'Failed to book reservation')
+  }
+  return res.json()
 }

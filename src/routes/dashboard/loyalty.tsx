@@ -1,0 +1,294 @@
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@clerk/react";
+import {
+  fetchLoyaltyProgram,
+  updateLoyaltyProgram,
+  type LoyaltyProgram,
+  type UpdateLoyaltyProgramInput,
+} from "#/lib/api";
+// import { LoyaltyComposer } from "#/components/dashboard/LoyaltyComposer";
+
+export const Route = createFileRoute("/dashboard/loyalty")({
+  component: LoyaltySection,
+});
+
+function LoyaltySection() {
+  const { orgRole } = useAuth();
+  const queryClient = useQueryClient();
+
+  const handleComposerActivated = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["loyalty-program"] });
+  }, [queryClient]);
+
+  if (orgRole && orgRole !== "org:admin") {
+    return <Navigate to="/dashboard/menu" />;
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-white">
+      <div className="mx-auto max-w-3xl space-y-6 p-6">
+        <div>
+          <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
+            Loyalty
+          </h1>
+          <p className="text-sm text-[var(--color-muted)]">
+            Reward repeat customers automatically.
+            {/* Describe the program in plain
+            English, or tweak the fields directly below. */}
+          </p>
+        </div>
+        {/* <LoyaltyComposer onActivated={handleComposerActivated} /> */}
+        <ProgramForm />
+      </div>
+    </div>
+  );
+}
+
+function ProgramForm() {
+  const { getToken } = useAuth();
+  const queryClient = useQueryClient();
+
+  const { data: program, isLoading } = useQuery({
+    queryKey: ["loyalty-program"],
+    queryFn: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return fetchLoyaltyProgram(token);
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (input: UpdateLoyaltyProgramInput) => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return updateLoyaltyProgram(input, token);
+    },
+    onSuccess: (next) => {
+      queryClient.setQueryData(["loyalty-program"], next);
+    },
+  });
+
+  if (isLoading || !program) {
+    return <p className="text-sm text-[var(--color-muted)]">Loading…</p>;
+  }
+
+  return (
+    <ProgramFormBody
+      program={program}
+      onSave={(input) => mutation.mutate(input)}
+      saving={mutation.isPending}
+    />
+  );
+}
+
+function ProgramFormBody({
+  program,
+  onSave,
+  saving,
+}: {
+  program: LoyaltyProgram;
+  onSave: (input: UpdateLoyaltyProgramInput) => void;
+  saving: boolean;
+}) {
+  const [name, setName] = useState(program.name);
+  const [isActive, setIsActive] = useState(program.isActive);
+  const [earnRate, setEarnRate] = useState(program.earnRatePointsPerDollar);
+  const [redeemRate, setRedeemRate] = useState(
+    program.redemptionRateCentsPerPoint,
+  );
+  const [minRedemption, setMinRedemption] = useState(
+    program.minRedemptionPoints,
+  );
+
+  // Keep local state in sync if the server returns a different shape after save.
+  useEffect(() => {
+    setName(program.name);
+    setIsActive(program.isActive);
+    setEarnRate(program.earnRatePointsPerDollar);
+    setRedeemRate(program.redemptionRateCentsPerPoint);
+    setMinRedemption(program.minRedemptionPoints);
+  }, [program]);
+
+  const dirty =
+    name !== program.name ||
+    isActive !== program.isActive ||
+    earnRate !== program.earnRatePointsPerDollar ||
+    redeemRate !== program.redemptionRateCentsPerPoint ||
+    minRedemption !== program.minRedemptionPoints;
+
+  const minRedeemValueCents = minRedemption * redeemRate;
+
+  return (
+    <form
+      className="space-y-6 rounded-lg border border-[var(--color-border)] bg-white p-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({
+          name,
+          isActive,
+          earnRatePointsPerDollar: earnRate,
+          redemptionRateCentsPerPoint: redeemRate,
+          minRedemptionPoints: minRedemption,
+        });
+      }}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-serif text-base font-bold text-[var(--color-primary)]">
+            Program status
+          </h2>
+          <p className="text-xs text-[var(--color-muted)]">
+            {isActive
+              ? "Active — signed-in customers earn points on delivered orders."
+              : "Off — no points are awarded. Existing balances are preserved."}
+          </p>
+        </div>
+        <Toggle
+          checked={isActive}
+          onChange={setIsActive}
+          label="Program active"
+        />
+      </div>
+
+      <Field label="Program name" hint="Shown to customers in the storefront.">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={60}
+          className="w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+        />
+      </Field>
+
+      <Field
+        label="Earn rate"
+        hint={`Customers earn ${earnRate} point${earnRate === 1 ? "" : "s"} per $1 spent on the order subtotal.`}
+      >
+        <div className="flex items-center gap-2 text-sm">
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={earnRate}
+            onChange={(e) => setEarnRate(clampInt(e.target.value, 0, 100))}
+            className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+          />
+          <span className="text-[var(--color-muted)]">points per $1</span>
+        </div>
+      </Field>
+
+      <Field
+        label="Redemption value"
+        hint={`100 points = ${formatCents(100 * redeemRate)} when redeemed at checkout.`}
+      >
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-[var(--color-muted)]">1 point =</span>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={redeemRate}
+            onChange={(e) => setRedeemRate(clampInt(e.target.value, 1, 100))}
+            className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+          />
+          <span className="text-[var(--color-muted)]">cents</span>
+        </div>
+      </Field>
+
+      <Field
+        label="Minimum to redeem"
+        hint={`Customers can't redeem fewer than this many points (worth ${formatCents(minRedeemValueCents)}).`}
+      >
+        <div className="flex items-center gap-2 text-sm">
+          <input
+            type="number"
+            min={1}
+            max={100000}
+            value={minRedemption}
+            onChange={(e) =>
+              setMinRedemption(clampInt(e.target.value, 1, 100000))
+            }
+            className="w-28 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+          />
+          <span className="text-[var(--color-muted)]">points</span>
+        </div>
+      </Field>
+
+      <div className="flex items-center justify-end gap-3 border-t border-[var(--color-border)] pt-4">
+        {!dirty && (
+          <span className="text-xs text-[var(--color-muted)]">
+            No unsaved changes
+          </span>
+        )}
+        <button
+          type="submit"
+          disabled={!dirty || saving}
+          className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2 ${
+        checked ? "bg-emerald-500" : "bg-gray-300"
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+          checked ? "translate-x-5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-[var(--color-primary)]">
+        {label}
+      </label>
+      {children}
+      {hint && <p className="mt-1 text-xs text-[var(--color-muted)]">{hint}</p>}
+    </div>
+  );
+}
+
+function clampInt(raw: string, min: number, max: number): number {
+  const n = parseInt(raw, 10);
+  if (Number.isNaN(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function formatCents(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}

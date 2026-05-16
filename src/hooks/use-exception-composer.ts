@@ -1,0 +1,112 @@
+import { useState, useCallback } from 'react'
+import { useAuth } from '@clerk/react'
+import { composeException, confirmExceptionDraft } from '#/lib/api'
+import type { ExceptionDraft } from '#/lib/api'
+
+type DraftState = 'pending' | 'confirming' | 'confirmed' | 'cancelled' | 'error'
+
+interface ComposerError {
+  message: string
+  suggestions: string[]
+}
+
+/**
+ * Single-input operating-exception composer. Mirrors usePromoComposer:
+ * prompt → draft → operator clicks Activate.
+ */
+export function useExceptionComposer(opts: {
+  restaurantId: string | null
+  onActivated?: () => void
+}) {
+  const { getToken } = useAuth()
+  const [draft, setDraft] = useState<ExceptionDraft | null>(null)
+  const [state, setState] = useState<DraftState>('pending')
+  const [error, setError] = useState<ComposerError | null>(null)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
+  const [isComposing, setIsComposing] = useState(false)
+  const [lastPrompt, setLastPrompt] = useState<string>('')
+
+  const compose = useCallback(
+    async (prompt: string, priorDraftId?: string) => {
+      if (!opts.restaurantId) return
+      setIsComposing(true)
+      setError(null)
+      setConfirmError(null)
+      setLastPrompt(prompt)
+      try {
+        const token = await getToken()
+        if (!token) throw new Error('Not authenticated')
+        const result = await composeException(opts.restaurantId, prompt, token, priorDraftId)
+        if (result.ok) {
+          setDraft(result.draft)
+          setState('pending')
+          setError(null)
+        } else {
+          setDraft(null)
+          setError({ message: result.error, suggestions: result.suggestions })
+        }
+      } catch (e) {
+        setDraft(null)
+        setError({
+          message: e instanceof Error ? e.message : 'Failed to draft exception',
+          suggestions: [],
+        })
+      } finally {
+        setIsComposing(false)
+      }
+    },
+    [getToken, opts.restaurantId],
+  )
+
+  const submit = useCallback((prompt: string) => compose(prompt), [compose])
+
+  const tweak = useCallback(
+    (prompt: string) => {
+      if (!draft) return compose(prompt)
+      return compose(prompt, draft.draftId)
+    },
+    [compose, draft],
+  )
+
+  const confirm = useCallback(async () => {
+    if (!draft) return
+    setState('confirming')
+    setConfirmError(null)
+    try {
+      const token = await getToken()
+      if (!token) throw new Error('Not authenticated')
+      await confirmExceptionDraft(draft.draftId, token)
+      setState('confirmed')
+      opts.onActivated?.()
+    } catch (e) {
+      setState('error')
+      setConfirmError(e instanceof Error ? e.message : 'Failed to publish')
+    }
+  }, [draft, getToken, opts])
+
+  const reset = useCallback(() => {
+    setDraft(null)
+    setState('pending')
+    setError(null)
+    setConfirmError(null)
+    setLastPrompt('')
+  }, [])
+
+  const cancel = useCallback(() => {
+    setState('cancelled')
+  }, [])
+
+  return {
+    draft,
+    state,
+    error,
+    confirmError,
+    isComposing,
+    lastPrompt,
+    submit,
+    tweak,
+    confirm,
+    cancel,
+    reset,
+  }
+}

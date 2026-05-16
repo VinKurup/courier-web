@@ -16,11 +16,15 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PowerIndexRouteImport } from './routes/power/index'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
+import { Route as DashboardTablesRouteImport } from './routes/dashboard/tables'
 import { Route as DashboardStorefrontRouteImport } from './routes/dashboard/storefront'
 import { Route as DashboardSetupRouteImport } from './routes/dashboard/setup'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settings'
+import { Route as DashboardReservationsRouteImport } from './routes/dashboard/reservations'
+import { Route as DashboardPromosRouteImport } from './routes/dashboard/promos'
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard/orders'
 import { Route as DashboardMenuRouteImport } from './routes/dashboard/menu'
+import { Route as DashboardLoyaltyRouteImport } from './routes/dashboard/loyalty'
 
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
@@ -57,6 +61,11 @@ const PowerOrgIdRoute = PowerOrgIdRouteImport.update({
   path: '/$orgId',
   getParentRoute: () => PowerRouteRoute,
 } as any)
+const DashboardTablesRoute = DashboardTablesRouteImport.update({
+  id: '/tables',
+  path: '/tables',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardStorefrontRoute = DashboardStorefrontRouteImport.update({
   id: '/storefront',
   path: '/storefront',
@@ -72,6 +81,16 @@ const DashboardSettingsRoute = DashboardSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardReservationsRoute = DashboardReservationsRouteImport.update({
+  id: '/reservations',
+  path: '/reservations',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardPromosRoute = DashboardPromosRouteImport.update({
+  id: '/promos',
+  path: '/promos',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardOrdersRoute = DashboardOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
@@ -82,17 +101,26 @@ const DashboardMenuRoute = DashboardMenuRouteImport.update({
   path: '/menu',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardLoyaltyRoute = DashboardLoyaltyRouteImport.update({
+  id: '/loyalty',
+  path: '/loyalty',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/promos': typeof DashboardPromosRoute
+  '/dashboard/reservations': typeof DashboardReservationsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -101,11 +129,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/promos': typeof DashboardPromosRoute
+  '/dashboard/reservations': typeof DashboardReservationsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account': typeof AccountIndexRoute
   '/power': typeof PowerIndexRoute
@@ -116,11 +148,15 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
+  '/dashboard/promos': typeof DashboardPromosRoute
+  '/dashboard/reservations': typeof DashboardReservationsRoute
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
+  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -132,11 +168,15 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
+    | '/dashboard/promos'
+    | '/dashboard/reservations'
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
+    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account/'
     | '/power/'
@@ -145,11 +185,15 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/privacy'
+    | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
+    | '/dashboard/promos'
+    | '/dashboard/reservations'
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
+    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account'
     | '/power'
@@ -159,11 +203,15 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
+    | '/dashboard/promos'
+    | '/dashboard/reservations'
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
+    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account/'
     | '/power/'
@@ -228,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PowerOrgIdRouteImport
       parentRoute: typeof PowerRouteRoute
     }
+    '/dashboard/tables': {
+      id: '/dashboard/tables'
+      path: '/tables'
+      fullPath: '/dashboard/tables'
+      preLoaderRoute: typeof DashboardTablesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/storefront': {
       id: '/dashboard/storefront'
       path: '/storefront'
@@ -249,6 +304,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/reservations': {
+      id: '/dashboard/reservations'
+      path: '/reservations'
+      fullPath: '/dashboard/reservations'
+      preLoaderRoute: typeof DashboardReservationsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/dashboard/promos': {
+      id: '/dashboard/promos'
+      path: '/promos'
+      fullPath: '/dashboard/promos'
+      preLoaderRoute: typeof DashboardPromosRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/orders': {
       id: '/dashboard/orders'
       path: '/orders'
@@ -263,23 +332,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardMenuRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/loyalty': {
+      id: '/dashboard/loyalty'
+      path: '/loyalty'
+      fullPath: '/dashboard/loyalty'
+      preLoaderRoute: typeof DashboardLoyaltyRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
   }
 }
 
 interface DashboardRouteRouteChildren {
+  DashboardLoyaltyRoute: typeof DashboardLoyaltyRoute
   DashboardMenuRoute: typeof DashboardMenuRoute
   DashboardOrdersRoute: typeof DashboardOrdersRoute
+  DashboardPromosRoute: typeof DashboardPromosRoute
+  DashboardReservationsRoute: typeof DashboardReservationsRoute
   DashboardSettingsRoute: typeof DashboardSettingsRoute
   DashboardSetupRoute: typeof DashboardSetupRoute
   DashboardStorefrontRoute: typeof DashboardStorefrontRoute
+  DashboardTablesRoute: typeof DashboardTablesRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
+  DashboardLoyaltyRoute: DashboardLoyaltyRoute,
   DashboardMenuRoute: DashboardMenuRoute,
   DashboardOrdersRoute: DashboardOrdersRoute,
+  DashboardPromosRoute: DashboardPromosRoute,
+  DashboardReservationsRoute: DashboardReservationsRoute,
   DashboardSettingsRoute: DashboardSettingsRoute,
   DashboardSetupRoute: DashboardSetupRoute,
   DashboardStorefrontRoute: DashboardStorefrontRoute,
+  DashboardTablesRoute: DashboardTablesRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(

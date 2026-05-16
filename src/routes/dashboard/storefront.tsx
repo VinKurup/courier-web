@@ -1,27 +1,44 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import { fetchStorefront, fetchMyRestaurants, updateStorefront, fetchCustomDomainStatus } from '#/lib/api'
-import type { Storefront, CustomDomainPhase } from '#/lib/api'
+import type {
+  Storefront,
+  StorefrontSection,
+  StorefrontTheme,
+  CustomDomainPhase,
+  StorefrontAsset,
+  StorefrontAssetKind,
+  StorefrontColorPayload,
+  StorefrontFontPayload,
+} from '#/lib/api'
+import { useIsOperator } from '#/lib/auth'
 import { AgentChat } from '#/components/dashboard/AgentChat'
 import { ImagePicker } from '#/components/ImagePicker'
+import { AssetLibrary } from '#/components/storefront/AssetLibrary'
+import { IngestRunner } from '#/components/storefront/IngestRunner'
+import { SectionComposer } from '#/components/storefront/SectionComposer'
+import { HeaderEditor } from '#/components/storefront/HeaderEditor'
+import { FooterEditor } from '#/components/storefront/FooterEditor'
+import { AssetPickerModal } from '#/components/storefront/AssetPickerModal'
 
 export const Route = createFileRoute('/dashboard/storefront')({
   component: StorefrontSection,
 })
 
-const STOREFRONT_CONTEXT = `You are the storefront design agent. Build a beautiful, branded website for this restaurant using sections and theme customization.`
+const STOREFRONT_CONTEXT = `You are the storefront design agent. Help the restaurant edit their storefront — sections, theme, and the sticky header/footer chrome.`
 
 const STOREFRONT_PROMPTS = [
-  'Build me a professional website',
-  'Make it feel upscale',
-  'Redesign my storefront',
+  'Add a summer drinks section',
+  'Rewrite the hero copy',
+  'Update the footer with our Instagram',
 ]
 
 function StorefrontSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
+  const isOperator = useIsOperator()
 
   const { data: restaurants } = useQuery({
     queryKey: ['my-restaurants'],
@@ -47,6 +64,7 @@ function StorefrontSection() {
 
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['storefront'] })
+    queryClient.invalidateQueries({ queryKey: ['storefront-assets'] })
   }, [queryClient])
 
   const handleToggleLive = useCallback(async () => {
@@ -64,9 +82,6 @@ function StorefrontSection() {
     )
   }
 
-  // Storefronts now live on their own subdomain (or custom domain). Build the
-  // URL from the storefront's subdomain; fall back to the customDomain if set.
-  // VITE_STOREFRONT_BASE_DOMAIN: e.g. "runyourtable.com" in prod, "localhost:5174" in dev.
   const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || 'localhost:5174'
   const protocol = baseDomain.startsWith('localhost') ? 'http' : 'https'
   const publicUrl = storefront?.customDomain
@@ -77,7 +92,6 @@ function StorefrontSection() {
 
   return (
     <div className="flex flex-1 overflow-hidden">
-      {/* Main content */}
       <div className="flex-1 overflow-y-auto bg-white p-6">
         <div className="mb-6 flex items-start justify-between">
           <div>
@@ -103,10 +117,14 @@ function StorefrontSection() {
           </div>
         </div>
 
-        <StorefrontPanel storefront={storefront ?? null} publicUrl={publicUrl} onToggleLive={handleToggleLive} />
+        <StorefrontPanel
+          storefront={storefront ?? null}
+          publicUrl={publicUrl}
+          onToggleLive={handleToggleLive}
+          isOperator={isOperator}
+        />
       </div>
 
-      {/* Agent chat */}
       <div className="w-96 shrink-0">
         <AgentChat
           context={STOREFRONT_CONTEXT}
@@ -123,17 +141,17 @@ function StorefrontPanel({
   storefront,
   publicUrl,
   onToggleLive,
+  isOperator,
 }: {
   storefront: (Storefront & { subdomain: string | null }) | null
   publicUrl: string | null
   onToggleLive: () => void
+  isOperator: boolean
 }) {
   const isLive = storefront?.isLive ?? false
-  const theme = storefront?.theme
 
   return (
     <div className="space-y-6">
-      {/* Status */}
       <div className="flex items-center justify-between rounded-lg border border-[var(--color-border)] bg-white p-5">
         <div>
           <h3 className="font-semibold text-[var(--color-primary)]">Status</h3>
@@ -156,7 +174,6 @@ function StorefrontPanel({
         </button>
       </div>
 
-      {/* Public URL */}
       {publicUrl && (
         <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
           <h3 className="mb-2 font-semibold text-[var(--color-primary)]">Public URL</h3>
@@ -179,49 +196,54 @@ function StorefrontPanel({
         </div>
       )}
 
-      {/* Sections */}
-      {storefront?.sections && (storefront.sections as Array<{ type: string }>).length > 0 && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
-          <h3 className="mb-3 font-semibold text-[var(--color-primary)]">Page Sections</h3>
-          <div className="flex flex-wrap gap-2">
-            {(storefront.sections as Array<{ type: string; id: string }>).map((s) => (
-              <span
-                key={s.id}
-                className="rounded-full bg-[var(--color-surface)] px-3 py-1 text-xs font-medium capitalize text-[var(--color-primary)]"
-              >
-                {s.type}
-              </span>
-            ))}
+      {/* Theme — interactive for operators, read-only for restaurants */}
+      <ThemePanel theme={storefront?.theme ?? null} isOperator={isOperator} />
+
+      {isOperator && (
+        <>
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <h3 className="mb-1 font-semibold text-[var(--color-primary)]">Import from existing site</h3>
+            <p className="mb-3 text-sm text-[var(--color-muted)]">
+              Paste a URL to extract images, colors, fonts, and text into the asset library.
+            </p>
+            <IngestRunner />
           </div>
-        </div>
+
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <h3 className="mb-1 font-semibold text-[var(--color-primary)]">Asset library</h3>
+            <p className="mb-3 text-sm text-[var(--color-muted)]">
+              Reusable images, colors, fonts, and text snippets — populated by ingestion.
+            </p>
+            <div className="h-96 overflow-hidden rounded border border-[var(--color-border)]">
+              <AssetLibrary />
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <HeaderEditor
+              initialHeader={storefront?.header}
+              sections={(storefront?.sections as StorefrontSection[]) ?? []}
+            />
+          </div>
+
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <SectionComposer initialSections={(storefront?.sections as StorefrontSection[]) ?? []} />
+          </div>
+
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <FooterEditor initialFooter={storefront?.footer} />
+          </div>
+
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+            <h3 className="mb-1 font-semibold text-[var(--color-primary)]">Upload an image</h3>
+            <p className="mb-3 text-sm text-[var(--color-muted)]">
+              For images that aren't on the source site. Lands in the library's IMAGE tab.
+            </p>
+            <ImagePicker />
+          </div>
+        </>
       )}
 
-      {/* Theme */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
-        <h3 className="mb-3 font-semibold text-[var(--color-primary)]">Theme</h3>
-        <p className="mb-4 text-sm text-[var(--color-muted)]">
-          Use the assistant to customize your storefront's look and feel.
-        </p>
-        <div className="grid grid-cols-2 gap-4">
-          <ThemeField label="Primary Color" value={theme?.primaryColor} />
-          <ThemeField label="Background Color" value={theme?.backgroundColor} />
-          <ThemeField label="Heading Font" value={theme?.headingFont || theme?.fontFamily} isColor={false} />
-          <ThemeField label="Body Font" value={theme?.bodyFont} isColor={false} />
-          <ThemeField label="Accent Color" value={theme?.accentColor} />
-          <ThemeField label="Border Radius" value={theme?.borderRadius} isColor={false} />
-        </div>
-      </div>
-
-      {/* Image upload — drop a photo, copy the URL into the agent chat */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
-        <h3 className="mb-1 font-semibold text-[var(--color-primary)]">Upload an image</h3>
-        <p className="mb-3 text-sm text-[var(--color-muted)]">
-          Drop a photo to host it on our CDN, then paste the URL into the assistant — "use this for the hero".
-        </p>
-        <ImagePicker />
-      </div>
-
-      {/* SEO */}
       <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
         <h3 className="mb-3 font-semibold text-[var(--color-primary)]">SEO</h3>
         <p className="mb-4 text-sm text-[var(--color-muted)]">
@@ -246,10 +268,91 @@ function StorefrontPanel({
   )
 }
 
-/**
- * Status pill for the org's custom domain. Polls every 10s while in a transient
- * state (pending_dns / pending_ssl) so the user sees progress without refreshing.
- */
+type ThemeColorKey = 'primaryColor' | 'accentColor' | 'backgroundColor' | 'textColor'
+type ThemeFontKey = 'headingFont' | 'bodyFont'
+
+interface PickerTarget {
+  field: ThemeColorKey | ThemeFontKey
+  kind: 'COLOR' | 'FONT'
+}
+
+function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOperator: boolean }) {
+  const { getToken } = useAuth()
+  const queryClient = useQueryClient()
+  const [picker, setPicker] = useState<PickerTarget | null>(null)
+
+  const applyAsset = async (target: PickerTarget, asset: StorefrontAsset) => {
+    const token = await getToken()
+    if (!token) return
+    const next: StorefrontTheme = { ...(theme ?? {}) }
+    if (target.kind === 'COLOR') {
+      const p = asset.payload as StorefrontColorPayload
+      next[target.field as ThemeColorKey] = p.hex
+    } else {
+      const p = asset.payload as StorefrontFontPayload
+      next[target.field as ThemeFontKey] = p.family
+    }
+    await updateStorefront({ theme: next as unknown as Record<string, unknown> }, token)
+    queryClient.invalidateQueries({ queryKey: ['storefront'] })
+  }
+
+  return (
+    <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
+      <h3 className="mb-3 font-semibold text-[var(--color-primary)]">Theme</h3>
+      <p className="mb-4 text-sm text-[var(--color-muted)]">
+        {isOperator
+          ? 'Click any field to pick a value from the asset library.'
+          : 'Ask the assistant to update colors, fonts, or layout.'}
+      </p>
+      <div className="grid grid-cols-2 gap-4">
+        <ThemeField
+          label="Primary Color"
+          value={theme?.primaryColor}
+          onClick={isOperator ? () => setPicker({ field: 'primaryColor', kind: 'COLOR' }) : undefined}
+        />
+        <ThemeField
+          label="Background Color"
+          value={theme?.backgroundColor}
+          onClick={isOperator ? () => setPicker({ field: 'backgroundColor', kind: 'COLOR' }) : undefined}
+        />
+        <ThemeField
+          label="Accent Color"
+          value={theme?.accentColor}
+          onClick={isOperator ? () => setPicker({ field: 'accentColor', kind: 'COLOR' }) : undefined}
+        />
+        <ThemeField
+          label="Text Color"
+          value={theme?.textColor}
+          onClick={isOperator ? () => setPicker({ field: 'textColor', kind: 'COLOR' }) : undefined}
+        />
+        <ThemeField
+          label="Heading Font"
+          value={theme?.headingFont || theme?.fontFamily}
+          isColor={false}
+          onClick={isOperator ? () => setPicker({ field: 'headingFont', kind: 'FONT' }) : undefined}
+        />
+        <ThemeField
+          label="Body Font"
+          value={theme?.bodyFont}
+          isColor={false}
+          onClick={isOperator ? () => setPicker({ field: 'bodyFont', kind: 'FONT' }) : undefined}
+        />
+        <ThemeField label="Border Radius" value={theme?.borderRadius} isColor={false} />
+      </div>
+
+      {picker && (
+        <AssetPickerModal
+          kind={picker.kind as StorefrontAssetKind}
+          onClose={() => setPicker(null)}
+          onSelect={(asset) => {
+            void applyAsset(picker, asset)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 function CustomDomainStatus() {
   const { getToken } = useAuth()
   const { data } = useQuery({
@@ -299,21 +402,39 @@ const PHASE_TONES: Record<CustomDomainPhase, { label: string; classes: string }>
   error: { label: 'Error', classes: 'bg-red-100 text-red-700' },
 }
 
-function ThemeField({ label, value, isColor = true }: { label: string; value?: string; isColor?: boolean }) {
+function ThemeField({
+  label,
+  value,
+  isColor = true,
+  onClick,
+}: {
+  label: string
+  value?: string
+  isColor?: boolean
+  onClick?: () => void
+}) {
+  const clickable = Boolean(onClick)
+  const Wrapper = clickable ? 'button' : 'div'
   return (
-    <div className="flex items-center gap-2">
+    <Wrapper
+      type={clickable ? 'button' : undefined}
+      onClick={onClick}
+      className={`flex items-center gap-2 text-left ${
+        clickable ? 'rounded p-1.5 transition hover:bg-[var(--color-surface)]' : ''
+      }`}
+    >
       {isColor && value && (
         <div
           className="h-6 w-6 shrink-0 rounded border border-[var(--color-border)]"
           style={{ backgroundColor: value }}
         />
       )}
-      <div>
+      <div className="min-w-0">
         <span className="text-xs font-medium text-[var(--color-muted)]">{label}</span>
         <p className="text-sm text-[var(--color-primary)]">
           {value || <span className="italic text-[var(--color-muted)]">Default</span>}
         </p>
       </div>
-    </div>
+    </Wrapper>
   )
 }
