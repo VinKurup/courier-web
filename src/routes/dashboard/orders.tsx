@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 import { useEffect, useState, useCallback } from 'react'
-import { fetchMyRestaurants, fetchOrders, formatPrice, type Order } from '#/lib/api'
+import { fetchMyRestaurants, fetchOrders, formatPrice, markOrderReady, type Order } from '#/lib/api'
+
+const READY_BUTTON_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING'])
 
 export const Route = createFileRoute('/dashboard/orders')({
   component: OrdersSection,
@@ -30,6 +32,7 @@ function OrdersSection() {
   const [activeTab, setActiveTab] = useState<StatusTab>('ALL')
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [markingReady, setMarkingReady] = useState<string | null>(null)
 
   const loadOrders = useCallback(async (restId: string, status?: string) => {
     const token = await getToken()
@@ -65,6 +68,21 @@ function OrdersSection() {
     setActiveTab(tab)
     if (restaurantId) {
       loadOrders(restaurantId, tab === 'ALL' ? undefined : tab)
+    }
+  }
+
+  const handleMarkReady = async (orderId: string) => {
+    const token = await getToken()
+    if (!token) return
+    setMarkingReady(orderId)
+    try {
+      const updated = await markOrderReady(orderId, token)
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)))
+    } catch (err) {
+      console.error('Failed to mark order ready', err)
+      alert('Could not mark order ready. Please try again.')
+    } finally {
+      setMarkingReady(null)
     }
   }
 
@@ -138,6 +156,30 @@ function OrdersSection() {
                   <span className="text-sm font-semibold text-[var(--color-primary)]">
                     {formatPrice(order.totalInCents)}
                   </span>
+                  {order.type === 'PICKUP' && READY_BUTTON_STATUSES.has(order.status) && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (markingReady !== order.id) handleMarkReady(order.id)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          if (markingReady !== order.id) handleMarkReady(order.id)
+                        }
+                      }}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                        markingReady === order.id
+                          ? 'cursor-wait bg-gray-100 text-gray-500'
+                          : 'cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700'
+                      }`}
+                    >
+                      {markingReady === order.id ? 'Marking…' : 'Mark Ready'}
+                    </span>
+                  )}
                   <span className="text-xs text-[var(--color-muted)]">
                     {expanded === order.id ? '▲' : '▼'}
                   </span>

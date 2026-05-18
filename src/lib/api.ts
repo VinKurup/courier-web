@@ -623,6 +623,16 @@ export async function fetchOrders(restaurantId: string, token: string, status?: 
   return res.json()
 }
 
+/** Mark a pickup order as ready. Triggers the "your order is ready" customer email. */
+export async function markOrderReady(orderId: string, token: string): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/mark-ready`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to mark order ready')
+  return res.json()
+}
+
 /** Update restaurant details (authenticated) */
 export async function updateRestaurant(
   restaurantId: string,
