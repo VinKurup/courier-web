@@ -27,6 +27,9 @@ export interface Restaurant {
   deliveryOffsetMode?: DeliveryOffsetMode
   deliveryOffsetAmountInCents?: number
   acceptedPaymentMethods: PaymentMethod[]
+  acceptsReservations?: boolean
+  reservationWindowMinutes?: number
+  defaultTurnTimeMinutes?: number
   organization?: {
     id: string
     brandProfile?: Record<string, unknown>
@@ -1277,15 +1280,22 @@ export function cartItemTotal(item: CartItem): number {
 export type ReservationStatus = 'CONFIRMED' | 'CANCELLED' | 'NO_SHOW' | 'SEATED' | 'COMPLETED'
 export type ReservationSource = 'STAFF' | 'STOREFRONT'
 
-export interface Table {
+export interface ReservationBucket {
   id: string
   restaurantId: string
-  name: string
-  seats: number
-  isActive: boolean
+  label: string
+  minPartySize: number
+  maxPartySize: number
+  capacityPerWindow: number
   sortOrder: number
   createdAt: string
   updatedAt: string
+}
+
+export interface ReservationSettings {
+  reservationWindowMinutes: number
+  defaultTurnTimeMinutes: number
+  acceptsReservations: boolean
 }
 
 export interface Reservation {
@@ -1293,8 +1303,6 @@ export interface Reservation {
   organizationId: string
   restaurantId: string
   customerId: string | null
-  tableId: string | null
-  table?: Table | null
   partySize: number
   reservedAt: string
   durationMinutes: number
@@ -1374,7 +1382,6 @@ export async function updateReservation(
   token: string,
   dto: Partial<{
     status: ReservationStatus
-    tableId: string | null
     notes: string
     cancellationReason: string
     reservedAt: string
@@ -1401,50 +1408,89 @@ export async function cancelReservation(id: string, token: string, reason?: stri
   return res.json()
 }
 
-// Tables
+// Reservation buckets + settings (operator-only)
 
-export async function fetchTables(restaurantId: string, token: string): Promise<Table[]> {
-  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/tables`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) throw new Error('Failed to fetch tables')
-  return res.json()
-}
-
-export async function createTable(
+export async function fetchReservationBuckets(
   restaurantId: string,
   token: string,
-  dto: { name: string; seats: number; sortOrder?: number },
-): Promise<Table> {
-  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/tables`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(dto),
+): Promise<ReservationBucket[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/reservation-buckets`, {
+    headers: { Authorization: `Bearer ${token}` },
   })
-  if (!res.ok) throw new Error('Failed to create table')
+  if (!res.ok) throw new Error('Failed to fetch reservation buckets')
   return res.json()
 }
 
-export async function updateTable(
-  id: string,
+export interface BucketInput {
+  label: string
+  minPartySize: number
+  maxPartySize: number
+  capacityPerWindow: number
+  sortOrder?: number
+}
+
+export async function replaceReservationBuckets(
+  restaurantId: string,
   token: string,
-  dto: Partial<{ name: string; seats: number; sortOrder: number; isActive: boolean }>,
-): Promise<Table> {
-  const res = await fetch(`${API_URL}/v1/tables/${id}`, {
+  buckets: BucketInput[],
+): Promise<ReservationBucket[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/reservation-buckets`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ buckets }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.message ?? 'Failed to save buckets')
+  }
+  return res.json()
+}
+
+export async function updateReservationSettings(
+  restaurantId: string,
+  token: string,
+  dto: Partial<{
+    reservationWindowMinutes: number
+    defaultTurnTimeMinutes: number
+    acceptsReservations: boolean
+  }>,
+): Promise<ReservationSettings> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/reservation-settings`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(dto),
   })
-  if (!res.ok) throw new Error('Failed to update table')
+  if (!res.ok) throw new Error('Failed to update reservation settings')
   return res.json()
 }
 
-export async function deactivateTable(id: string, token: string): Promise<Table> {
-  const res = await fetch(`${API_URL}/v1/tables/${id}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) throw new Error('Failed to deactivate table')
+export interface ReservationSettingsProposal {
+  reservationWindowMinutes: number
+  defaultTurnTimeMinutes: number
+  buckets: BucketInput[]
+}
+
+export type ComposeReservationResult =
+  | { ok: true; proposal: ReservationSettingsProposal }
+  | { ok: false; error: string; suggestions: string[] }
+
+export async function composeReservationSettings(
+  restaurantId: string,
+  token: string,
+  prompt: string,
+): Promise<ComposeReservationResult> {
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/reservation-settings/compose`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ prompt }),
+    },
+  )
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.message ?? 'Failed to compose settings')
+  }
   return res.json()
 }
 

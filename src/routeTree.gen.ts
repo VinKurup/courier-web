@@ -16,7 +16,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PowerIndexRouteImport } from './routes/power/index'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
-import { Route as DashboardTablesRouteImport } from './routes/dashboard/tables'
 import { Route as DashboardStorefrontRouteImport } from './routes/dashboard/storefront'
 import { Route as DashboardSetupRouteImport } from './routes/dashboard/setup'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settings'
@@ -60,11 +59,6 @@ const PowerOrgIdRoute = PowerOrgIdRouteImport.update({
   id: '/$orgId',
   path: '/$orgId',
   getParentRoute: () => PowerRouteRoute,
-} as any)
-const DashboardTablesRoute = DashboardTablesRouteImport.update({
-  id: '/tables',
-  path: '/tables',
-  getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardStorefrontRoute = DashboardStorefrontRouteImport.update({
   id: '/storefront',
@@ -120,7 +114,6 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
-  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -137,7 +130,6 @@ export interface FileRoutesByTo {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
-  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account': typeof AccountIndexRoute
   '/power': typeof PowerIndexRoute
@@ -156,7 +148,6 @@ export interface FileRoutesById {
   '/dashboard/settings': typeof DashboardSettingsRoute
   '/dashboard/setup': typeof DashboardSetupRoute
   '/dashboard/storefront': typeof DashboardStorefrontRoute
-  '/dashboard/tables': typeof DashboardTablesRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -176,7 +167,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
-    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account/'
     | '/power/'
@@ -193,7 +183,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
-    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account'
     | '/power'
@@ -211,7 +200,6 @@ export interface FileRouteTypes {
     | '/dashboard/settings'
     | '/dashboard/setup'
     | '/dashboard/storefront'
-    | '/dashboard/tables'
     | '/power/$orgId'
     | '/account/'
     | '/power/'
@@ -275,13 +263,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/power/$orgId'
       preLoaderRoute: typeof PowerOrgIdRouteImport
       parentRoute: typeof PowerRouteRoute
-    }
-    '/dashboard/tables': {
-      id: '/dashboard/tables'
-      path: '/tables'
-      fullPath: '/dashboard/tables'
-      preLoaderRoute: typeof DashboardTablesRouteImport
-      parentRoute: typeof DashboardRouteRoute
     }
     '/dashboard/storefront': {
       id: '/dashboard/storefront'
@@ -351,7 +332,6 @@ interface DashboardRouteRouteChildren {
   DashboardSettingsRoute: typeof DashboardSettingsRoute
   DashboardSetupRoute: typeof DashboardSetupRoute
   DashboardStorefrontRoute: typeof DashboardStorefrontRoute
-  DashboardTablesRoute: typeof DashboardTablesRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
@@ -363,7 +343,6 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSettingsRoute: DashboardSettingsRoute,
   DashboardSetupRoute: DashboardSetupRoute,
   DashboardStorefrontRoute: DashboardStorefrontRoute,
-  DashboardTablesRoute: DashboardTablesRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(

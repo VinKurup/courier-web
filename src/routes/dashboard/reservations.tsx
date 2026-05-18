@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useAuth } from '@clerk/react'
@@ -18,13 +18,14 @@ import {
 import {
   fetchMyRestaurants,
   fetchReservations,
-  fetchTables,
+  fetchReservationBuckets,
   cancelReservation,
   updateReservation,
   type Reservation,
   type ReservationStatus,
 } from '#/lib/api'
 import { AddReservationModal } from '#/components/dashboard/AddReservationModal'
+import { ReservationSettingsModal } from '#/components/dashboard/ReservationSettingsModal'
 
 export const Route = createFileRoute('/dashboard/reservations')({
   component: ReservationsSection,
@@ -49,6 +50,7 @@ function ReservationsSection() {
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date()))
   const [activeTab, setActiveTab] = useState<StatusTab>('ALL')
   const [showAdd, setShowAdd] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const { data: restaurants, isLoading: loadingRestaurants } = useQuery({
@@ -62,18 +64,18 @@ function ReservationsSection() {
   })
   const restaurant = restaurants?.[0]
 
-  // Tables — needed to decide whether to gate "Add reservation" on having any.
-  const { data: tables } = useQuery({
-    queryKey: ['tables', restaurant?.id],
+  // Buckets — gate "Add reservation" on having at least one bucket configured.
+  const { data: buckets } = useQuery({
+    queryKey: ['reservation-buckets', restaurant?.id],
     queryFn: async () => {
       const token = await getToken()
       if (!token) throw new Error('Not authenticated')
-      return fetchTables(restaurant!.id, token)
+      return fetchReservationBuckets(restaurant!.id, token)
     },
     enabled: !!restaurant,
     staleTime: 60_000,
   })
-  const activeTableCount = tables?.filter((t) => t.isActive).length ?? 0
+  const hasBuckets = (buckets?.length ?? 0) > 0
 
   // Pull the whole visible month so both the calendar counts and the day list
   // share one query — flipping the day filter doesn't refetch.
@@ -140,17 +142,20 @@ function ReservationsSection() {
         <div>
           <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">Reservations</h1>
           <p className="text-sm text-[var(--color-muted)]">
-            {activeTableCount} active table{activeTableCount === 1 ? '' : 's'} —{' '}
-            <Link to="/dashboard/tables" className="underline">
-              manage tables
-            </Link>
+            {hasBuckets
+              ? `${buckets!.length} party-size bucket${buckets!.length === 1 ? '' : 's'} configured`
+              : 'No buckets configured — set them up to start taking reservations'}
+            {' · '}
+            <button onClick={() => setShowSettings(true)} className="underline">
+              Settings
+            </button>
           </p>
         </div>
         <button
           onClick={() => setShowAdd(true)}
-          disabled={activeTableCount === 0}
+          disabled={!hasBuckets}
           className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          title={activeTableCount === 0 ? 'Add at least one table before booking.' : ''}
+          title={!hasBuckets ? 'Configure at least one party-size bucket first.' : ''}
         >
           + Add reservation
         </button>
@@ -292,6 +297,21 @@ function ReservationsSection() {
           }}
         />
       )}
+
+      {showSettings && (
+        <ReservationSettingsModal
+          restaurantId={restaurant.id}
+          initialWindowMinutes={restaurant.reservationWindowMinutes ?? 30}
+          initialTurnTimeMinutes={restaurant.defaultTurnTimeMinutes ?? 90}
+          initialAcceptsReservations={restaurant.acceptsReservations ?? false}
+          onClose={() => setShowSettings(false)}
+          onSaved={() => {
+            setShowSettings(false)
+            queryClient.invalidateQueries({ queryKey: ['reservation-buckets', restaurant.id] })
+            queryClient.invalidateQueries({ queryKey: ['my-restaurants'] })
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -341,7 +361,6 @@ function ReservationCard({
           </div>
           <p className="mt-0.5 truncate text-sm text-[var(--color-primary)]">
             {reservation.customerName} · {reservation.partySize} guest{reservation.partySize === 1 ? '' : 's'}
-            {reservation.table?.name ? ` · ${reservation.table.name}` : ''}
           </p>
         </div>
         <span className="text-xs text-[var(--color-muted)]">{expanded ? '▲' : '▼'}</span>
