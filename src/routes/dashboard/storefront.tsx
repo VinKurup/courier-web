@@ -22,9 +22,14 @@ import { SectionComposer } from '#/components/storefront/SectionComposer'
 import { HeaderEditor } from '#/components/storefront/HeaderEditor'
 import { FooterEditor } from '#/components/storefront/FooterEditor'
 import { AssetPickerModal } from '#/components/storefront/AssetPickerModal'
+import { RequiresAdmin } from '#/components/RequiresAdmin'
 
 export const Route = createFileRoute('/dashboard/storefront')({
-  component: StorefrontSection,
+  component: () => (
+    <RequiresAdmin>
+      <StorefrontSection />
+    </RequiresAdmin>
+  ),
 })
 
 const STOREFRONT_CONTEXT = `You are the storefront design agent. Help the restaurant edit their storefront — sections, theme, and the sticky header/footer chrome.`

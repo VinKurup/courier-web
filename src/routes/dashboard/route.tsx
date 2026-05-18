@@ -19,11 +19,12 @@ export const Route = createFileRoute("/dashboard")({
 const sections = [
   { label: "Orders", path: "/dashboard/orders" },
   { label: "Reservations", path: "/dashboard/reservations" },
-  { label: "Menu", path: "/dashboard/menu" },
+  { label: "Menu", path: "/dashboard/menu", adminOnly: true },
   { label: "Promos", path: "/dashboard/promos", adminOnly: true },
   { label: "Loyalty", path: "/dashboard/loyalty", adminOnly: true },
-  { label: "Settings", path: "/dashboard/settings" },
-  { label: "Storefront", path: "/dashboard/storefront" },
+  { label: "Settings", path: "/dashboard/settings", adminOnly: true },
+  { label: "Storefront", path: "/dashboard/storefront", adminOnly: true },
+  { label: "Team", path: "/dashboard/team", adminOnly: true },
 ] as const;
 
 function DashboardLayout() {

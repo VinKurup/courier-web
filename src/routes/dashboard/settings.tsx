@@ -12,9 +12,14 @@ import {
   type PaymentMethod,
 } from '#/lib/api'
 import { HoursSettings } from '#/components/dashboard/HoursSettings'
+import { RequiresAdmin } from '#/components/RequiresAdmin'
 
 export const Route = createFileRoute('/dashboard/settings')({
-  component: SettingsSection,
+  component: () => (
+    <RequiresAdmin>
+      <SettingsSection />
+    </RequiresAdmin>
+  ),
 })
 
 function SettingsSection() {

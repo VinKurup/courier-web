@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/react";
@@ -8,23 +8,23 @@ import {
   type LoyaltyProgram,
   type UpdateLoyaltyProgramInput,
 } from "#/lib/api";
+import { RequiresAdmin } from "#/components/RequiresAdmin";
 // import { LoyaltyComposer } from "#/components/dashboard/LoyaltyComposer";
 
 export const Route = createFileRoute("/dashboard/loyalty")({
-  component: LoyaltySection,
+  component: () => (
+    <RequiresAdmin>
+      <LoyaltySection />
+    </RequiresAdmin>
+  ),
 });
 
 function LoyaltySection() {
-  const { orgRole } = useAuth();
   const queryClient = useQueryClient();
 
   const handleComposerActivated = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["loyalty-program"] });
   }, [queryClient]);
-
-  if (orgRole && orgRole !== "org:admin") {
-    return <Navigate to="/dashboard/menu" />;
-  }
 
   return (
     <div className="flex-1 overflow-y-auto bg-white">

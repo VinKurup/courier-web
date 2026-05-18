@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/react'
 import { fetchMyRestaurants, fetchMenu, formatPrice, updateMenuItemStatus, reorderCategories, reorderCategoryItems } from '#/lib/api'
 import type { MenuCategory } from '#/lib/api'
 import { AgentChat } from '#/components/dashboard/AgentChat'
+import { RequiresAdmin } from '#/components/RequiresAdmin'
 import {
   DndContext,
   closestCenter,
@@ -24,7 +25,11 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 
 export const Route = createFileRoute('/dashboard/menu')({
-  component: MenuSection,
+  component: () => (
+    <RequiresAdmin>
+      <MenuSection />
+    </RequiresAdmin>
+  ),
 })
 
 const MENU_CONTEXT = `You are helping manage the menu for this restaurant. Focus on menu categories, items, modifier groups, and modifiers.

@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useAuth } from "@clerk/react";
@@ -11,9 +11,14 @@ import {
 import type { Coupon } from "#/lib/api";
 import { AgentChat } from "#/components/dashboard/AgentChat";
 import { PromoComposer } from "#/components/dashboard/PromoComposer";
+import { RequiresAdmin } from "#/components/RequiresAdmin";
 
 export const Route = createFileRoute("/dashboard/promos")({
-  component: PromosSection,
+  component: () => (
+    <RequiresAdmin>
+      <PromosSection />
+    </RequiresAdmin>
+  ),
 });
 
 const PROMO_CONTEXT = `You are the promo / coupon agent. Stage coupons as drafts using CreateCouponDraft or UpdateCouponDraft. Drafts surface as a confirm card in the chat — never claim a coupon is live until the operator clicks Confirm.`;
@@ -25,15 +30,8 @@ const PROMO_PROMPTS = [
 ];
 
 function PromosSection() {
-  const { orgRole } = useAuth();
   const queryClient = useQueryClient();
   const [advancedOpen, setAdvancedOpen] = useState(false);
-
-  // Defense-in-depth: nav already hides this for non-admins, but a non-admin
-  // landing here directly should bounce. The API also enforces org:admin.
-  if (orgRole && orgRole !== "org:admin") {
-    return <Navigate to="/dashboard/menu" />;
-  }
 
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["coupons"] });
