@@ -1,7 +1,7 @@
 import {
   Outlet,
   createRootRouteWithContext,
-  useMatches,
+  useRouterState,
 } from '@tanstack/react-router'
 import { ClerkProvider } from '@clerk/react'
 
@@ -19,10 +19,13 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 })
 
 function RootLayout() {
-  const matches = useMatches()
-  const isOperator = matches.some(
-    (m) => m.fullPath.startsWith('/dashboard') || m.fullPath.startsWith('/power'),
-  )
+  // Swap on the target pathname (location), not the resolved one. useMatches()
+  // and resolvedLocation both lag during navigation, which causes operator
+  // routes to briefly render under the shopper ClerkProvider — surfacing the
+  // customer-portal sign-in to operators on every / -> /dashboard transition.
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const isOperator =
+    pathname.startsWith('/dashboard') || pathname.startsWith('/power')
 
   // Swap Clerk app based on the route subtree. Operator paths use the
   // existing Clerk app; everything else (storefront + shopper account) uses

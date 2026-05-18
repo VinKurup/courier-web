@@ -11,12 +11,14 @@ import {
   useAuth,
   UserButton,
 } from "@clerk/react";
+import { TrialBanner } from "#/components/TrialBanner";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
 });
 
 const sections = [
+  { label: "Home", path: "/dashboard", adminOnly: true },
   { label: "Orders", path: "/dashboard/orders" },
   { label: "Reservations", path: "/dashboard/reservations" },
   { label: "Menu", path: "/dashboard/menu", adminOnly: true },
@@ -25,6 +27,7 @@ const sections = [
   { label: "Settings", path: "/dashboard/settings", adminOnly: true },
   { label: "Storefront", path: "/dashboard/storefront", adminOnly: true },
   { label: "Team", path: "/dashboard/team", adminOnly: true },
+  { label: "Billing", path: "/dashboard/billing", adminOnly: true },
 ] as const;
 
 function DashboardLayout() {
@@ -47,7 +50,7 @@ function DashboardLayout() {
   if (!isSignedIn) {
     return (
       <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
-        <SignIn routing="hash" fallbackRedirectUrl="/dashboard/menu" />
+        <SignIn routing="hash" fallbackRedirectUrl="/dashboard" />
       </div>
     );
   }
@@ -66,7 +69,7 @@ function DashboardLayout() {
           <OrganizationList
             hidePersonal
             skipInvitationScreen
-            afterSelectOrganizationUrl="/dashboard/menu"
+            afterSelectOrganizationUrl="/dashboard"
           />
           <p className="mt-8 text-xs text-[var(--color-muted)]">
             Don't see your restaurant? Contact us to get set up.
@@ -83,7 +86,7 @@ function DashboardLayout() {
         {/* Logo */}
         <div className="flex h-14 items-center border-b border-[var(--color-border)] px-5">
           <Link
-            to="/dashboard/menu"
+            to="/dashboard"
             className="font-serif text-lg font-bold text-[var(--color-primary)] no-underline"
           >
             RunYourTable
@@ -94,7 +97,7 @@ function DashboardLayout() {
         <div className="border-b border-[var(--color-border)] px-3 py-3">
           <OrganizationSwitcher
             hidePersonal
-            afterSelectOrganizationUrl="/dashboard/menu"
+            afterSelectOrganizationUrl="/dashboard"
             appearance={{
               elements: {
                 rootBox: "w-full",
@@ -107,7 +110,11 @@ function DashboardLayout() {
         {/* Section nav */}
         <nav className="flex-1 space-y-1 p-3">
           {visibleSections.map((s) => {
-            const isActive = matchRoute({ to: s.path, fuzzy: true });
+            // /dashboard (Home) needs exact match so it doesn't highlight on every sub-route.
+            const isActive = matchRoute({
+              to: s.path,
+              fuzzy: s.path !== "/dashboard",
+            });
             return (
               <Link
                 key={s.path}
@@ -140,6 +147,7 @@ function DashboardLayout() {
 
       {/* Main content */}
       <div className="flex flex-1 flex-col overflow-hidden">
+        <TrialBanner />
         <Outlet />
       </div>
     </div>

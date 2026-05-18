@@ -14,6 +14,7 @@ import { Route as PowerRouteRouteImport } from './routes/power/route'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PowerIndexRouteImport } from './routes/power/index'
+import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
 import { Route as DashboardTeamRouteImport } from './routes/dashboard/team'
@@ -25,6 +26,7 @@ import { Route as DashboardPromosRouteImport } from './routes/dashboard/promos'
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard/orders'
 import { Route as DashboardMenuRouteImport } from './routes/dashboard/menu'
 import { Route as DashboardLoyaltyRouteImport } from './routes/dashboard/loyalty'
+import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing'
 
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
@@ -50,6 +52,11 @@ const PowerIndexRoute = PowerIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => PowerRouteRoute,
+} as any)
+const DashboardIndexRoute = DashboardIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardRouteRoute,
 } as any)
 const AccountIndexRoute = AccountIndexRouteImport.update({
   id: '/account/',
@@ -106,12 +113,18 @@ const DashboardLoyaltyRoute = DashboardLoyaltyRouteImport.update({
   path: '/loyalty',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardBillingRoute = DashboardBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
@@ -123,12 +136,13 @@ export interface FileRoutesByFullPath {
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
+  '/dashboard/': typeof DashboardIndexRoute
   '/power/': typeof PowerIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
@@ -140,6 +154,7 @@ export interface FileRoutesByTo {
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account': typeof AccountIndexRoute
+  '/dashboard': typeof DashboardIndexRoute
   '/power': typeof PowerIndexRoute
 }
 export interface FileRoutesById {
@@ -148,6 +163,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
@@ -159,6 +175,7 @@ export interface FileRoutesById {
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
   '/account/': typeof AccountIndexRoute
+  '/dashboard/': typeof DashboardIndexRoute
   '/power/': typeof PowerIndexRoute
 }
 export interface FileRouteTypes {
@@ -168,6 +185,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
@@ -179,12 +197,13 @@ export interface FileRouteTypes {
     | '/dashboard/team'
     | '/power/$orgId'
     | '/account/'
+    | '/dashboard/'
     | '/power/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/dashboard'
     | '/privacy'
+    | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
@@ -196,6 +215,7 @@ export interface FileRouteTypes {
     | '/dashboard/team'
     | '/power/$orgId'
     | '/account'
+    | '/dashboard'
     | '/power'
   id:
     | '__root__'
@@ -203,6 +223,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
     | '/dashboard/orders'
@@ -214,6 +235,7 @@ export interface FileRouteTypes {
     | '/dashboard/team'
     | '/power/$orgId'
     | '/account/'
+    | '/dashboard/'
     | '/power/'
   fileRoutesById: FileRoutesById
 }
@@ -261,6 +283,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/power/'
       preLoaderRoute: typeof PowerIndexRouteImport
       parentRoute: typeof PowerRouteRoute
+    }
+    '/dashboard/': {
+      id: '/dashboard/'
+      path: '/'
+      fullPath: '/dashboard/'
+      preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRouteRoute
     }
     '/account/': {
       id: '/account/'
@@ -339,10 +368,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardLoyaltyRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/billing': {
+      id: '/dashboard/billing'
+      path: '/billing'
+      fullPath: '/dashboard/billing'
+      preLoaderRoute: typeof DashboardBillingRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
   }
 }
 
 interface DashboardRouteRouteChildren {
+  DashboardBillingRoute: typeof DashboardBillingRoute
   DashboardLoyaltyRoute: typeof DashboardLoyaltyRoute
   DashboardMenuRoute: typeof DashboardMenuRoute
   DashboardOrdersRoute: typeof DashboardOrdersRoute
@@ -352,9 +389,11 @@ interface DashboardRouteRouteChildren {
   DashboardSetupRoute: typeof DashboardSetupRoute
   DashboardStorefrontRoute: typeof DashboardStorefrontRoute
   DashboardTeamRoute: typeof DashboardTeamRoute
+  DashboardIndexRoute: typeof DashboardIndexRoute
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
+  DashboardBillingRoute: DashboardBillingRoute,
   DashboardLoyaltyRoute: DashboardLoyaltyRoute,
   DashboardMenuRoute: DashboardMenuRoute,
   DashboardOrdersRoute: DashboardOrdersRoute,
@@ -364,6 +403,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardSetupRoute: DashboardSetupRoute,
   DashboardStorefrontRoute: DashboardStorefrontRoute,
   DashboardTeamRoute: DashboardTeamRoute,
+  DashboardIndexRoute: DashboardIndexRoute,
 }
 
 const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(

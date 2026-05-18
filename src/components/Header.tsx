@@ -16,7 +16,7 @@ export default function Header() {
         </Link>
         <div className="flex items-center gap-6 text-sm font-medium">
           <Link
-            to="/dashboard/menu"
+            to="/dashboard"
             className="rounded bg-[var(--color-primary)] px-4 py-1.5 text-white no-underline transition hover:opacity-90"
           >
             {isSignedIn ? 'Dashboard' : 'Sign In'}

@@ -623,6 +623,49 @@ export async function fetchOrders(restaurantId: string, token: string, status?: 
   return res.json()
 }
 
+// ─── Analytics ──────────────────────────────────────────────────────────────
+
+export interface AnalyticsPeriodTotals {
+  revenueInCents: number
+  orderCount: number
+  avgOrderValueInCents: number
+}
+
+export interface AnalyticsDailyPoint {
+  date: string
+  revenueInCents: number
+  orderCount: number
+}
+
+export interface AnalyticsHourPoint {
+  hour: number
+  count: number
+}
+
+export interface AnalyticsTopItem {
+  name: string
+  quantity: number
+  revenueInCents: number
+}
+
+export interface AnalyticsSummary {
+  timezone: string
+  today: AnalyticsPeriodTotals & { date: string }
+  yesterday: AnalyticsPeriodTotals & { date: string }
+  last7Days: AnalyticsPeriodTotals & { dailyRevenue: AnalyticsDailyPoint[] }
+  ordersByHour: AnalyticsHourPoint[]
+  topItems: AnalyticsTopItem[]
+}
+
+/** Fetch the dashboard home stats summary (admin-only on the API). */
+export async function fetchAnalyticsSummary(restaurantId: string, token: string): Promise<AnalyticsSummary> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/analytics/summary`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch analytics summary')
+  return res.json()
+}
+
 /** Mark a pickup order as ready. Triggers the "your order is ready" customer email. */
 export async function markOrderReady(orderId: string, token: string): Promise<Order> {
   const res = await fetch(`${API_URL}/v1/orders/${orderId}/mark-ready`, {
@@ -966,6 +1009,76 @@ export async function startConnectOnboarding(
     body: JSON.stringify({ refreshUrl, returnUrl }),
   })
   if (!res.ok) throw new Error('Failed to start Stripe onboarding')
+  return res.json()
+}
+
+// ─── Billing / Subscriptions ───────────────────────────────────────────────
+
+export type PlanTier = 'BASE' | 'PRO'
+export type BillingInterval = 'MONTH' | 'YEAR'
+export type SubscriptionStatus =
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'CANCELED'
+  | 'UNPAID'
+  | 'INCOMPLETE'
+  | 'INCOMPLETE_EXPIRED'
+  | 'PAUSED'
+
+export interface Subscription {
+  id: string
+  organizationId: string
+  stripeSubscriptionId: string
+  stripeCustomerId: string
+  stripePriceId: string
+  planTier: PlanTier
+  interval: BillingInterval
+  status: SubscriptionStatus
+  currentPeriodEnd: string
+  trialEnd: string | null
+  cancelAtPeriodEnd: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type CheckoutLookupKey = 'base_monthly' | 'base_yearly'
+
+export async function fetchBillingSubscription(token: string): Promise<Subscription | null> {
+  const res = await fetch(`${API_URL}/v1/billing/subscription`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch subscription')
+  const data = await res.json()
+  return data.subscription
+}
+
+export async function createBillingCheckout(
+  token: string,
+  args: { lookupKey: CheckoutLookupKey; successUrl: string; cancelUrl: string },
+): Promise<{ url: string }> {
+  const res = await fetch(`${API_URL}/v1/billing/checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(args),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(body || 'Failed to start checkout')
+  }
+  return res.json()
+}
+
+export async function createBillingPortal(
+  token: string,
+  returnUrl: string,
+): Promise<{ url: string }> {
+  const res = await fetch(`${API_URL}/v1/billing/portal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ returnUrl }),
+  })
+  if (!res.ok) throw new Error('Failed to open billing portal')
   return res.json()
 }
 
