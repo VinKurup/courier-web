@@ -198,7 +198,17 @@ function blocksToMessages(blocks: StreamingBlock[]): AgentMessage[] {
 interface UseAgentChatOptions {
   sessionId?: string
   agentType: 'storefront' | 'promo' | 'menu'
+  /**
+   * Fires once per successful data-modifying tool call. Use for cheap state
+   * invalidation that drives badges, counters, and form panel refreshes.
+   */
   onDataChange?: () => void
+  /**
+   * Fires exactly once when the agent's turn ends (after all tool calls
+   * complete). Use for expensive refreshes — e.g. reloading a preview
+   * iframe — that should debounce across multi-tool turns to avoid flicker.
+   */
+  onStreamEnd?: () => void
 }
 
 export function useAgentChat(options: UseAgentChatOptions) {
@@ -210,6 +220,9 @@ export function useAgentChat(options: UseAgentChatOptions) {
   const [sessionId, setSessionId] = useState<string | undefined>(options.sessionId)
   const onDataChangeRef = useRef(options.onDataChange)
   onDataChangeRef.current = options.onDataChange
+  const onStreamEndRef = useRef(options.onStreamEnd)
+  onStreamEndRef.current = options.onStreamEnd
+  const dataChangedThisTurnRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
 
   // Sync sessionId from props
@@ -253,6 +266,7 @@ export function useAgentChat(options: UseAgentChatOptions) {
       setStreamingBlocks([])
       setIsStreaming(true)
       setError(null)
+      dataChangedThisTurnRef.current = false
 
       const blocks: StreamingBlock[] = []
 
@@ -293,12 +307,17 @@ export function useAgentChat(options: UseAgentChatOptions) {
             )
             if (tcBlock && !isError && DATA_TOOL_NAMES.has(tcBlock.toolCall.name)) {
               onDataChangeRef.current?.()
+              dataChangedThisTurnRef.current = true
             }
           },
           onDone: () => {
             setMessages((prev) => [...prev, ...blocksToMessages(blocks)])
             setStreamingBlocks([])
             setIsStreaming(false)
+            // Debounced: fire once at end of turn so heavy refreshes (like
+            // reloading the storefront preview iframe) don't flicker across
+            // a multi-tool agent turn.
+            if (dataChangedThisTurnRef.current) onStreamEndRef.current?.()
           },
           onError: (msg) => {
             const converted = blocksToMessages(blocks)

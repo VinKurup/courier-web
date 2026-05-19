@@ -5,11 +5,13 @@ import { useAuth } from "@clerk/react";
 import {
   fetchLoyaltyProgram,
   updateLoyaltyProgram,
+  type LoyaltyEarnMode,
   type LoyaltyProgram,
   type UpdateLoyaltyProgramInput,
 } from "#/lib/api";
 import { RequiresAdmin } from "#/components/RequiresAdmin";
-// import { LoyaltyComposer } from "#/components/dashboard/LoyaltyComposer";
+import { LoyaltyComposer } from "#/components/dashboard/LoyaltyComposer";
+import { RewardCatalog } from "#/components/dashboard/RewardCatalog";
 
 export const Route = createFileRoute("/dashboard/loyalty")({
   component: () => (
@@ -24,6 +26,7 @@ function LoyaltySection() {
 
   const handleComposerActivated = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["loyalty-program"] });
+    queryClient.invalidateQueries({ queryKey: ["loyalty-rewards"] });
   }, [queryClient]);
 
   return (
@@ -34,13 +37,12 @@ function LoyaltySection() {
             Loyalty
           </h1>
           <p className="text-sm text-[var(--color-muted)]">
-            Reward repeat customers automatically.
-            {/* Describe the program in plain
-            English, or tweak the fields directly below. */}
+            Reward repeat customers. Describe the program in plain English, or tweak the fields directly below.
           </p>
         </div>
-        {/* <LoyaltyComposer onActivated={handleComposerActivated} /> */}
+        <LoyaltyComposer onActivated={handleComposerActivated} />
         <ProgramForm />
+        <RewardCatalog />
       </div>
     </div>
   );
@@ -94,31 +96,28 @@ function ProgramFormBody({
 }) {
   const [name, setName] = useState(program.name);
   const [isActive, setIsActive] = useState(program.isActive);
-  const [earnRate, setEarnRate] = useState(program.earnRatePointsPerDollar);
-  const [redeemRate, setRedeemRate] = useState(
-    program.redemptionRateCentsPerPoint,
+  const [earnMode, setEarnMode] = useState<LoyaltyEarnMode>(program.earnMode);
+  const [earnRatePointsPerDollar, setEarnRatePointsPerDollar] = useState(
+    program.earnRatePointsPerDollar,
   );
-  const [minRedemption, setMinRedemption] = useState(
-    program.minRedemptionPoints,
+  const [earnPointsPerOrder, setEarnPointsPerOrder] = useState(
+    program.earnPointsPerOrder,
   );
 
-  // Keep local state in sync if the server returns a different shape after save.
   useEffect(() => {
     setName(program.name);
     setIsActive(program.isActive);
-    setEarnRate(program.earnRatePointsPerDollar);
-    setRedeemRate(program.redemptionRateCentsPerPoint);
-    setMinRedemption(program.minRedemptionPoints);
+    setEarnMode(program.earnMode);
+    setEarnRatePointsPerDollar(program.earnRatePointsPerDollar);
+    setEarnPointsPerOrder(program.earnPointsPerOrder);
   }, [program]);
 
   const dirty =
     name !== program.name ||
     isActive !== program.isActive ||
-    earnRate !== program.earnRatePointsPerDollar ||
-    redeemRate !== program.redemptionRateCentsPerPoint ||
-    minRedemption !== program.minRedemptionPoints;
-
-  const minRedeemValueCents = minRedemption * redeemRate;
+    earnMode !== program.earnMode ||
+    earnRatePointsPerDollar !== program.earnRatePointsPerDollar ||
+    earnPointsPerOrder !== program.earnPointsPerOrder;
 
   return (
     <form
@@ -128,9 +127,9 @@ function ProgramFormBody({
         onSave({
           name,
           isActive,
-          earnRatePointsPerDollar: earnRate,
-          redemptionRateCentsPerPoint: redeemRate,
-          minRedemptionPoints: minRedemption,
+          earnMode,
+          earnRatePointsPerDollar,
+          earnPointsPerOrder,
         });
       }}
     >
@@ -163,58 +162,62 @@ function ProgramFormBody({
       </Field>
 
       <Field
-        label="Earn rate"
-        hint={`Customers earn ${earnRate} point${earnRate === 1 ? "" : "s"} per $1 spent on the order subtotal.`}
+        label="Earn mode"
+        hint={
+          earnMode === "PER_DOLLAR"
+            ? "Customers earn points proportional to what they spend."
+            : "Customers earn a flat number of points per delivered order, regardless of subtotal."
+        }
       >
-        <div className="flex items-center gap-2 text-sm">
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={earnRate}
-            onChange={(e) => setEarnRate(clampInt(e.target.value, 0, 100))}
-            className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+        <div className="inline-flex rounded-md border border-[var(--color-border)] bg-white p-0.5 text-sm">
+          <ModeButton
+            active={earnMode === "PER_DOLLAR"}
+            onClick={() => setEarnMode("PER_DOLLAR")}
+            label="Per dollar"
           />
-          <span className="text-[var(--color-muted)]">points per $1</span>
+          <ModeButton
+            active={earnMode === "PER_ORDER"}
+            onClick={() => setEarnMode("PER_ORDER")}
+            label="Per order"
+          />
         </div>
       </Field>
 
-      <Field
-        label="Redemption value"
-        hint={`100 points = ${formatCents(100 * redeemRate)} when redeemed at checkout.`}
-      >
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-[var(--color-muted)]">1 point =</span>
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={redeemRate}
-            onChange={(e) => setRedeemRate(clampInt(e.target.value, 1, 100))}
-            className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
-          />
-          <span className="text-[var(--color-muted)]">cents</span>
-        </div>
-      </Field>
-
-      <Field
-        label="Minimum to redeem"
-        hint={`Customers can't redeem fewer than this many points (worth ${formatCents(minRedeemValueCents)}).`}
-      >
-        <div className="flex items-center gap-2 text-sm">
-          <input
-            type="number"
-            min={1}
-            max={100000}
-            value={minRedemption}
-            onChange={(e) =>
-              setMinRedemption(clampInt(e.target.value, 1, 100000))
-            }
-            className="w-28 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
-          />
-          <span className="text-[var(--color-muted)]">points</span>
-        </div>
-      </Field>
+      {earnMode === "PER_DOLLAR" ? (
+        <Field
+          label="Earn rate"
+          hint={`Customers earn ${earnRatePointsPerDollar} point${earnRatePointsPerDollar === 1 ? "" : "s"} per $1 spent on the order subtotal.`}
+        >
+          <div className="flex items-center gap-2 text-sm">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={earnRatePointsPerDollar}
+              onChange={(e) => setEarnRatePointsPerDollar(clampInt(e.target.value, 0, 100))}
+              className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+            />
+            <span className="text-[var(--color-muted)]">points per $1</span>
+          </div>
+        </Field>
+      ) : (
+        <Field
+          label="Points per order"
+          hint={`Every delivered order credits ${earnPointsPerOrder} point${earnPointsPerOrder === 1 ? "" : "s"}.`}
+        >
+          <div className="flex items-center gap-2 text-sm">
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={earnPointsPerOrder}
+              onChange={(e) => setEarnPointsPerOrder(clampInt(e.target.value, 1, 1000))}
+              className="w-20 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+            />
+            <span className="text-[var(--color-muted)]">points per order</span>
+          </div>
+        </Field>
+      )}
 
       <div className="flex items-center justify-end gap-3 border-t border-[var(--color-border)] pt-4">
         {!dirty && (
@@ -231,6 +234,30 @@ function ProgramFormBody({
         </button>
       </div>
     </form>
+  );
+}
+
+function ModeButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded px-3 py-1.5 text-sm transition ${
+        active
+          ? "bg-[var(--color-primary)] text-white"
+          : "text-[var(--color-primary)] hover:bg-gray-100"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -287,8 +314,4 @@ function clampInt(raw: string, min: number, max: number): number {
   const n = parseInt(raw, 10);
   if (Number.isNaN(n)) return min;
   return Math.max(min, Math.min(max, n));
-}
-
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
 }

@@ -1,6 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useAuth } from '@clerk/react'
-import { useEffect, useState } from 'react'
+import { createFileRoute } from "@tanstack/react-router";
+import { useAuth } from "@clerk/react";
+import { useEffect, useState } from "react";
 import {
   fetchMyRestaurants,
   updateRestaurant,
@@ -10,124 +10,127 @@ import {
   type ConnectStatus,
   type DeliveryOffsetMode,
   type PaymentMethod,
-} from '#/lib/api'
-import { HoursSettings } from '#/components/dashboard/HoursSettings'
-import { RequiresAdmin } from '#/components/RequiresAdmin'
+} from "#/lib/api";
+import { HoursSettings } from "#/components/dashboard/HoursSettings";
+import { RequiresAdmin } from "#/components/RequiresAdmin";
 
-export const Route = createFileRoute('/dashboard/settings')({
+export const Route = createFileRoute("/dashboard/settings")({
   component: () => (
     <RequiresAdmin>
       <SettingsSection />
     </RequiresAdmin>
   ),
-})
+});
 
 function SettingsSection() {
-  const { getToken } = useAuth()
-  const [restaurant, setRestaurant] = useState<Restaurant | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const { getToken } = useAuth();
+  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   // Stripe Connect
-  const [connectStatus, setConnectStatus] = useState<ConnectStatus | null>(null)
-  const [connectLoading, setConnectLoading] = useState(true)
-  const [connectStarting, setConnectStarting] = useState(false)
-  const [connectError, setConnectError] = useState<string | null>(null)
+  const [connectStatus, setConnectStatus] = useState<ConnectStatus | null>(
+    null,
+  );
+  const [connectLoading, setConnectLoading] = useState(true);
+  const [connectStarting, setConnectStarting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
 
   // Form state
-  const [name, setName] = useState('')
-  const [address, setAddress] = useState('')
-  const [city, setCity] = useState('')
-  const [province, setProvince] = useState('')
-  const [postalCode, setPostalCode] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [deliveryEnabled, setDeliveryEnabled] = useState(false)
-  const [maxDeliveryRadiusKm, setMaxDeliveryRadiusKm] = useState(10)
-  const [deliveryOffsetMode, setDeliveryOffsetMode] = useState<DeliveryOffsetMode>('PASSTHROUGH')
-  const [deliveryOffsetAmount, setDeliveryOffsetAmount] = useState('')
-  const [acceptOnline, setAcceptOnline] = useState(true)
-  const [acceptInStore, setAcceptInStore] = useState(true)
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [province, setProvince] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+  const [maxDeliveryRadiusKm, setMaxDeliveryRadiusKm] = useState(10);
+  const [deliveryOffsetMode, setDeliveryOffsetMode] =
+    useState<DeliveryOffsetMode>("PASSTHROUGH");
+  const [deliveryOffsetAmount, setDeliveryOffsetAmount] = useState("");
+  const [acceptOnline, setAcceptOnline] = useState(true);
+  const [acceptInStore, setAcceptInStore] = useState(true);
 
   useEffect(() => {
-    ;(async () => {
-      const token = await getToken()
-      if (!token) return
-      const restaurants = await fetchMyRestaurants(token)
-      const rest = restaurants?.[0]
+    (async () => {
+      const token = await getToken();
+      if (!token) return;
+      const restaurants = await fetchMyRestaurants(token);
+      const rest = restaurants?.[0];
       if (rest) {
-        setRestaurant(rest)
-        setName(rest.name)
-        setAddress(rest.address)
-        setCity(rest.city)
-        setProvince(rest.province)
-        setPostalCode(rest.postalCode)
-        setPhone(rest.phone)
-        setEmail(rest.email ?? '')
-        setDeliveryEnabled(rest.deliveryEnabled)
-        setMaxDeliveryRadiusKm(rest.maxDeliveryRadiusKm ?? 10)
-        setDeliveryOffsetMode(rest.deliveryOffsetMode ?? 'PASSTHROUGH')
+        setRestaurant(rest);
+        setName(rest.name);
+        setAddress(rest.address);
+        setCity(rest.city);
+        setProvince(rest.province);
+        setPostalCode(rest.postalCode);
+        setPhone(rest.phone);
+        setEmail(rest.email ?? "");
+        setDeliveryEnabled(rest.deliveryEnabled);
+        setMaxDeliveryRadiusKm(rest.maxDeliveryRadiusKm ?? 10);
+        setDeliveryOffsetMode(rest.deliveryOffsetMode ?? "PASSTHROUGH");
         setDeliveryOffsetAmount(
           rest.deliveryOffsetAmountInCents != null
             ? (rest.deliveryOffsetAmountInCents / 100).toFixed(2)
-            : '',
-        )
-        const methods = rest.acceptedPaymentMethods ?? ['ONLINE', 'IN_STORE']
-        setAcceptOnline(methods.includes('ONLINE'))
-        setAcceptInStore(methods.includes('IN_STORE'))
+            : "",
+        );
+        const methods = rest.acceptedPaymentMethods ?? ["ONLINE", "IN_STORE"];
+        setAcceptOnline(methods.includes("ONLINE"));
+        setAcceptInStore(methods.includes("IN_STORE"));
       }
-      setLoading(false)
-    })()
-  }, [getToken])
+      setLoading(false);
+    })();
+  }, [getToken]);
 
   // Load Stripe Connect status — re-runs after Stripe redirects back to this page
   useEffect(() => {
-    ;(async () => {
-      setConnectLoading(true)
+    (async () => {
+      setConnectLoading(true);
       try {
-        const token = await getToken()
-        if (!token) return
-        const status = await fetchConnectStatus(token)
-        setConnectStatus(status)
+        const token = await getToken();
+        if (!token) return;
+        const status = await fetchConnectStatus(token);
+        setConnectStatus(status);
       } catch {
-        setConnectError('Failed to load payment status.')
+        setConnectError("Failed to load payment status.");
       } finally {
-        setConnectLoading(false)
+        setConnectLoading(false);
       }
-    })()
-  }, [getToken])
+    })();
+  }, [getToken]);
 
   const handleStartConnect = async () => {
-    setConnectStarting(true)
-    setConnectError(null)
+    setConnectStarting(true);
+    setConnectError(null);
     try {
-      const token = await getToken()
-      if (!token) return
-      const returnUrl = `${window.location.origin}/dashboard/settings`
-      const { url } = await startConnectOnboarding(token, returnUrl, returnUrl)
-      window.location.href = url
+      const token = await getToken();
+      if (!token) return;
+      const returnUrl = `${window.location.origin}/dashboard/settings`;
+      const { url } = await startConnectOnboarding(token, returnUrl, returnUrl);
+      window.location.href = url;
     } catch {
-      setConnectError('Failed to start Stripe onboarding. Please try again.')
-      setConnectStarting(false)
+      setConnectError("Failed to start Stripe onboarding. Please try again.");
+      setConnectStarting(false);
     }
-  }
+  };
 
   const handleSave = async () => {
-    if (!restaurant) return
+    if (!restaurant) return;
     if (!acceptOnline && !acceptInStore) {
-      alert('Select at least one accepted payment method.')
-      return
+      alert("Select at least one accepted payment method.");
+      return;
     }
-    setSaving(true)
-    setSaved(false)
+    setSaving(true);
+    setSaved(false);
     try {
-      const token = await getToken()
-      if (!token) return
+      const token = await getToken();
+      if (!token) return;
       const acceptedPaymentMethods: PaymentMethod[] = [
-        ...(acceptOnline ? (['ONLINE'] as const) : []),
-        ...(acceptInStore ? (['IN_STORE'] as const) : []),
-      ]
+        ...(acceptOnline ? (["ONLINE"] as const) : []),
+        ...(acceptInStore ? (["IN_STORE"] as const) : []),
+      ];
       const updated = await updateRestaurant(
         restaurant.id,
         {
@@ -147,68 +150,96 @@ function SettingsSection() {
           acceptedPaymentMethods,
         },
         token,
-      )
-      setRestaurant(updated)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      );
+      setRestaurant(updated);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      alert('Failed to save settings.')
+      alert("Failed to save settings.");
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
-  }
+  };
 
   if (loading) {
     return (
       <div className="flex flex-1 items-center justify-center">
         <p className="text-sm text-[var(--color-muted)]">Loading settings...</p>
       </div>
-    )
+    );
   }
 
   if (!restaurant) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-[var(--color-muted)]">No restaurant found for this organization.</p>
+        <p className="text-sm text-[var(--color-muted)]">
+          No restaurant found for this organization.
+        </p>
       </div>
-    )
+    );
   }
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="border-b border-[var(--color-border)] bg-white px-6 py-4">
-        <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">Settings</h1>
-        <p className="text-sm text-[var(--color-muted)]">Manage your restaurant details and delivery settings.</p>
+        <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">
+          Settings
+        </h1>
+        <p className="text-sm text-[var(--color-muted)]">
+          Manage your restaurant details and delivery settings.
+        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-2xl space-y-8">
           {/* Restaurant Info */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Restaurant Info</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
+              Restaurant Info
+            </h2>
             <div className="space-y-4 rounded-lg border border-[var(--color-border)] bg-white p-5">
               <Field label="Restaurant Name" value={name} onChange={setName} />
               <Field label="Address" value={address} onChange={setAddress} />
               <div className="grid grid-cols-3 gap-4">
                 <Field label="City" value={city} onChange={setCity} />
-                <Field label="Province" value={province} onChange={setProvince} />
-                <Field label="Postal Code" value={postalCode} onChange={setPostalCode} />
+                <Field
+                  label="Province"
+                  value={province}
+                  onChange={setProvince}
+                />
+                <Field
+                  label="Postal Code"
+                  value={postalCode}
+                  onChange={setPostalCode}
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Phone" value={phone} onChange={setPhone} type="tel" />
-                <Field label="Email" value={email} onChange={setEmail} type="email" />
+                <Field
+                  label="Phone"
+                  value={phone}
+                  onChange={setPhone}
+                  type="tel"
+                />
+                <Field
+                  label="Email"
+                  value={email}
+                  onChange={setEmail}
+                  type="email"
+                />
               </div>
             </div>
           </section>
 
           {/* Operating hours */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Hours</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
+              Hours
+            </h2>
             <HoursSettings restaurantId={restaurant.id} />
           </section>
 
           {/* Delivery Settings */}
-          <section>
+          {/* <section>
             <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Delivery</h2>
             <div className="space-y-4 rounded-lg border border-[var(--color-border)] bg-white p-5">
               <label className="flex items-center gap-3">
@@ -273,14 +304,17 @@ function SettingsSection() {
                 </>
               )}
             </div>
-          </section>
+          </section> */}
 
           {/* Accepted payment methods */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Accepted at checkout</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
+              Accepted at checkout
+            </h2>
             <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-white p-5">
               <p className="text-xs text-[var(--color-muted)]">
-                Choose how customers can pay on your storefront. At least one must be enabled.
+                Choose how customers can pay on your storefront. At least one
+                must be enabled.
               </p>
               <label className="flex items-center gap-3">
                 <input
@@ -289,7 +323,9 @@ function SettingsSection() {
                   onChange={(e) => setAcceptOnline(e.target.checked)}
                   className="h-4 w-4 rounded border-gray-300"
                 />
-                <span className="text-sm font-medium text-[var(--color-primary)]">Pay online (Stripe)</span>
+                <span className="text-sm font-medium text-[var(--color-primary)]">
+                  Pay online (Stripe)
+                </span>
               </label>
               <label className="flex items-center gap-3">
                 <input
@@ -298,36 +334,52 @@ function SettingsSection() {
                   onChange={(e) => setAcceptInStore(e.target.checked)}
                   className="h-4 w-4 rounded border-gray-300"
                 />
-                <span className="text-sm font-medium text-[var(--color-primary)]">Pay in-store at pickup</span>
+                <span className="text-sm font-medium text-[var(--color-primary)]">
+                  Pay in-store at pickup
+                </span>
               </label>
               {!acceptOnline && !acceptInStore && (
-                <p className="text-xs text-red-600">Select at least one payment method.</p>
+                <p className="text-xs text-red-600">
+                  Select at least one payment method.
+                </p>
               )}
             </div>
           </section>
 
           {/* Stripe Connect */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">Stripe Connect</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
+              Stripe Connect
+            </h2>
             <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
               {connectLoading ? (
-                <p className="text-sm text-[var(--color-muted)]">Loading payment status...</p>
+                <p className="text-sm text-[var(--color-muted)]">
+                  Loading payment status...
+                </p>
               ) : !connectStatus ? (
-                <p className="text-sm text-red-600">{connectError ?? 'Unable to load payment status.'}</p>
-              ) : connectStatus.onboardingComplete && connectStatus.chargesEnabled && connectStatus.payoutsEnabled ? (
+                <p className="text-sm text-red-600">
+                  {connectError ?? "Unable to load payment status."}
+                </p>
+              ) : connectStatus.onboardingComplete &&
+                connectStatus.chargesEnabled &&
+                connectStatus.payoutsEnabled ? (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex h-6 items-center rounded-full bg-green-100 px-2.5 text-xs font-semibold text-green-700">
                       Connected
                     </span>
-                    <span className="text-sm text-[var(--color-primary)]">Stripe is set up and ready to accept payments.</span>
+                    <span className="text-sm text-[var(--color-primary)]">
+                      Stripe is set up and ready to accept payments.
+                    </span>
                   </div>
                   <button
                     onClick={handleStartConnect}
                     disabled={connectStarting}
                     className="text-xs font-medium text-[var(--color-muted)] underline hover:text-[var(--color-primary)] disabled:opacity-50"
                   >
-                    {connectStarting ? 'Opening Stripe...' : 'Update Stripe details'}
+                    {connectStarting
+                      ? "Opening Stripe..."
+                      : "Update Stripe details"}
                   </button>
                 </div>
               ) : (
@@ -335,21 +387,25 @@ function SettingsSection() {
                   <div>
                     <div className="mb-1 flex items-center gap-2">
                       <span className="inline-flex h-6 items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-700">
-                        {connectStatus.connected ? 'Action required' : 'Not connected'}
+                        {connectStatus.connected
+                          ? "Action required"
+                          : "Not connected"}
                       </span>
                     </div>
                     <p className="text-sm text-[var(--color-primary)]">
                       {connectStatus.connected
-                        ? 'Finish your Stripe setup to start accepting payments.'
-                        : 'Connect a Stripe account so customers can pay and you can receive payouts.'}
+                        ? "Finish your Stripe setup to start accepting payments."
+                        : "Connect a Stripe account so customers can pay and you can receive payouts."}
                     </p>
-                    {connectStatus.connected && connectStatus.requirements && connectStatus.requirements.length > 0 && (
-                      <ul className="mt-2 list-disc pl-5 text-xs text-[var(--color-muted)]">
-                        {connectStatus.requirements.map((r) => (
-                          <li key={r}>{r.replace(/_/g, ' ')}</li>
-                        ))}
-                      </ul>
-                    )}
+                    {connectStatus.connected &&
+                      connectStatus.requirements &&
+                      connectStatus.requirements.length > 0 && (
+                        <ul className="mt-2 list-disc pl-5 text-xs text-[var(--color-muted)]">
+                          {connectStatus.requirements.map((r) => (
+                            <li key={r}>{r.replace(/_/g, " ")}</li>
+                          ))}
+                        </ul>
+                      )}
                   </div>
                   <button
                     onClick={handleStartConnect}
@@ -357,12 +413,14 @@ function SettingsSection() {
                     className="rounded bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                   >
                     {connectStarting
-                      ? 'Opening Stripe...'
+                      ? "Opening Stripe..."
                       : connectStatus.connected
-                        ? 'Continue Stripe setup'
-                        : 'Connect with Stripe'}
+                        ? "Continue Stripe setup"
+                        : "Connect with Stripe"}
                   </button>
-                  {connectError && <p className="text-xs text-red-600">{connectError}</p>}
+                  {connectError && (
+                    <p className="text-xs text-red-600">{connectError}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -375,7 +433,7 @@ function SettingsSection() {
               disabled={saving}
               className="rounded bg-[var(--color-primary)] px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save Changes'}
+              {saving ? "Saving..." : "Save Changes"}
             </button>
             {saved && (
               <span className="text-sm font-medium text-green-600">Saved!</span>
@@ -384,23 +442,25 @@ function SettingsSection() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 function Field({
   label,
   value,
   onChange,
-  type = 'text',
+  type = "text",
 }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  type?: string
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  type?: string;
 }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">{label}</label>
+      <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">
+        {label}
+      </label>
       <input
         type={type}
         value={value}
@@ -408,5 +468,5 @@ function Field({
         className="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-primary)]"
       />
     </div>
-  )
+  );
 }

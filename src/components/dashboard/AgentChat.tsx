@@ -44,6 +44,7 @@ interface Attachment {
 interface AgentChatProps {
   context: string
   onDataChange?: () => void
+  onStreamEnd?: () => void
   suggestedPrompts?: string[]
   agentType: 'storefront' | 'promo' | 'menu'
 }
@@ -73,8 +74,8 @@ const DEFAULT_PROMPTS = [
   'What can you do?',
 ]
 
-export function AgentChat({ context, onDataChange, suggestedPrompts = DEFAULT_PROMPTS, agentType }: AgentChatProps) {
-  const { messages, streamingBlocks, isStreaming, error, sendMessage } = useAgentChat({ onDataChange, agentType })
+export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts = DEFAULT_PROMPTS, agentType }: AgentChatProps) {
+  const { messages, streamingBlocks, isStreaming, error, sendMessage } = useAgentChat({ onDataChange, onStreamEnd, agentType })
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [attachError, setAttachError] = useState<string | null>(null)

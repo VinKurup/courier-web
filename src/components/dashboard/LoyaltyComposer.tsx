@@ -173,9 +173,10 @@ interface DraftCardProps {
 
 function LoyaltyDraftCard({ draft, state, errorMessage, onConfirm, onCancel, onTweak }: DraftCardProps) {
   const verb = state === 'confirming' ? 'Activating…' : 'Activate'
-  const redeemValueCents = 100 * draft.redemptionRateCentsPerPoint
-  const effectiveRebatePercent = draft.earnRatePointsPerDollar * draft.redemptionRateCentsPerPoint
-  const showRebateWarning = effectiveRebatePercent > 10
+  const earnLabel =
+    draft.earnMode === 'PER_ORDER'
+      ? `${draft.earnPointsPerOrder} pt/order`
+      : `${draft.earnRatePointsPerDollar} pt/$1`
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-white p-5 shadow-sm">
@@ -194,22 +195,37 @@ function LoyaltyDraftCard({ draft, state, errorMessage, onConfirm, onCancel, onT
 
       <p className="text-2xl font-bold text-[var(--color-primary)]">{draft.name}</p>
 
-      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3">
-        <Row label="Earn rate">
-          {draft.earnRatePointsPerDollar} pt/$1
-        </Row>
-        <Row label="100 pts worth">${(redeemValueCents / 100).toFixed(2)}</Row>
-        <Row label="Min to redeem">{draft.minRedemptionPoints} pt</Row>
+      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+        <Row label="Earn">{earnLabel}</Row>
+        <Row label="Rewards">{draft.rewards.length}</Row>
       </dl>
 
-      {showRebateWarning && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <span
-            className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-            title="Effective rebate is the % of subtotal customers can earn back via points."
-          >
-            ⚠ ~{effectiveRebatePercent}% effective rebate
-          </span>
+      {draft.rewards.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+            Reward catalog
+          </p>
+          <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)]">
+            {draft.rewards.map((r) => (
+              <li key={`${r.menuItemId}-${r.name}`} className="flex items-center justify-between px-3 py-2 text-sm">
+                <span className="text-[var(--color-primary)]">{r.name}</span>
+                <span className="font-medium text-[var(--color-primary)]">{r.pointCost} pts</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {draft.riskFlags.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1.5">
+          {draft.riskFlags.map((flag) => (
+            <span
+              key={flag}
+              className="inline-flex items-start rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800"
+            >
+              ⚠ {flag}
+            </span>
+          ))}
         </div>
       )}
 

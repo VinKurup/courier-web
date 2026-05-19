@@ -13,9 +13,9 @@ interface ComposerError {
 /**
  * Single-input loyalty composer. Mirrors usePromoComposer:
  *
- * - submit(prompt) — first call from a fresh state
- * - tweak(prompt) — re-runs composer with the same flow (no priorDraftId since
- *   the composer always reads current program state on the server side)
+ * - submit(prompt) — fresh draft, no prior context
+ * - tweak(prompt) — passes the current draftId as priorDraftId so the LLM
+ *   preserves fields (rewards, earn mode, name) the operator didn't mention
  * - confirm() — calls /confirm with the current draftId; applies the draft
  * - reset() — clears state to start over
  */
@@ -29,7 +29,7 @@ export function useLoyaltyComposer(opts?: { onActivated?: () => void }) {
   const [lastPrompt, setLastPrompt] = useState<string>('')
 
   const compose = useCallback(
-    async (prompt: string) => {
+    async (prompt: string, priorDraftId?: string) => {
       setIsComposing(true)
       setError(null)
       setConfirmError(null)
@@ -37,7 +37,7 @@ export function useLoyaltyComposer(opts?: { onActivated?: () => void }) {
       try {
         const token = await getToken()
         if (!token) throw new Error('Not authenticated')
-        const result = await composeLoyaltyProgram(prompt, token)
+        const result = await composeLoyaltyProgram(prompt, token, priorDraftId)
         if (result.ok) {
           setDraft(result.draft)
           setState('pending')
@@ -60,7 +60,10 @@ export function useLoyaltyComposer(opts?: { onActivated?: () => void }) {
   )
 
   const submit = useCallback((prompt: string) => compose(prompt), [compose])
-  const tweak = useCallback((prompt: string) => compose(prompt), [compose])
+  const tweak = useCallback(
+    (prompt: string) => compose(prompt, draft?.draftId),
+    [compose, draft?.draftId],
+  )
 
   const confirm = useCallback(async () => {
     if (!draft) return

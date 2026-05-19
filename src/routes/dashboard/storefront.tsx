@@ -1,8 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAuth } from '@clerk/react'
-import { fetchStorefront, fetchMyRestaurants, updateStorefront, fetchCustomDomainStatus } from '#/lib/api'
+import {
+  fetchStorefront,
+  fetchMyRestaurants,
+  updateStorefront,
+  fetchCustomDomainStatus,
+  publishStorefront,
+  discardStorefrontDraft,
+  mintStorefrontPreviewToken,
+} from '#/lib/api'
 import type {
   Storefront,
   StorefrontSection,
@@ -44,6 +52,12 @@ function StorefrontSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const isOperator = useIsOperator()
+  const [tab, setTab] = useState<'preview' | 'settings'>('preview')
+  // Bumped on every successful agent turn — remounts the preview iframe so
+  // it refetches the draft. Debounced (once per turn, not per tool).
+  const [previewVersion, setPreviewVersion] = useState(0)
+  const [publishing, setPublishing] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
 
   const { data: restaurants } = useQuery({
     queryKey: ['my-restaurants'],
@@ -67,10 +81,28 @@ function StorefrontSection() {
     staleTime: 30_000,
   })
 
+  // Refresh the preview token every 50 minutes (TTL is 60). Keeps the iframe
+  // URL stable across the operator's session without us needing to track
+  // expiry per-request.
+  const { data: previewTokenData } = useQuery({
+    queryKey: ['storefront-preview-token'],
+    queryFn: async () => {
+      const token = await getToken()
+      if (!token) throw new Error('Not authenticated')
+      return mintStorefrontPreviewToken(token)
+    },
+    staleTime: 50 * 60 * 1000,
+    refetchInterval: 50 * 60 * 1000,
+  })
+
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['storefront'] })
     queryClient.invalidateQueries({ queryKey: ['storefront-assets'] })
   }, [queryClient])
+
+  const handleStreamEnd = useCallback(() => {
+    setPreviewVersion((v) => v + 1)
+  }, [])
 
   const handleToggleLive = useCallback(async () => {
     const token = await getToken()
@@ -78,6 +110,50 @@ function StorefrontSection() {
     await updateStorefront({ isLive: !storefront?.isLive }, token)
     handleDataChange()
   }, [getToken, storefront?.isLive, handleDataChange])
+
+  const handlePublish = useCallback(async () => {
+    const token = await getToken()
+    if (!token) return
+    setPublishing(true)
+    try {
+      await publishStorefront(token)
+      handleDataChange()
+      setPreviewVersion((v) => v + 1)
+    } finally {
+      setPublishing(false)
+    }
+  }, [getToken, handleDataChange])
+
+  const handleDiscard = useCallback(async () => {
+    const token = await getToken()
+    if (!token) return
+    setDiscarding(true)
+    try {
+      await discardStorefrontDraft(token)
+      handleDataChange()
+      setPreviewVersion((v) => v + 1)
+    } finally {
+      setDiscarding(false)
+    }
+  }, [getToken, handleDataChange])
+
+  const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || 'localhost:5174'
+  const protocol = baseDomain.startsWith('localhost') ? 'http' : 'https'
+  const publicHost = storefront?.customDomain
+    ? storefront.customDomain
+    : storefront?.subdomain
+      ? `${storefront.subdomain}.${baseDomain}`
+      : null
+  const publicUrl = publicHost
+    ? `${storefront?.customDomain ? 'https' : protocol}://${publicHost}`
+    : null
+
+  const previewUrl = useMemo(() => {
+    if (!publicHost || !previewTokenData?.token) return null
+    const scheme = storefront?.customDomain ? 'https' : protocol
+    const params = new URLSearchParams({ token: previewTokenData.token, v: String(previewVersion) })
+    return `${scheme}://${publicHost}/preview?${params.toString()}`
+  }, [publicHost, previewTokenData?.token, previewVersion, storefront?.customDomain, protocol])
 
   if (isLoading) {
     return (
@@ -87,18 +163,10 @@ function StorefrontSection() {
     )
   }
 
-  const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || 'localhost:5174'
-  const protocol = baseDomain.startsWith('localhost') ? 'http' : 'https'
-  const publicUrl = storefront?.customDomain
-    ? `https://${storefront.customDomain}`
-    : storefront?.subdomain
-      ? `${protocol}://${storefront.subdomain}.${baseDomain}`
-      : null
-
   return (
     <div className="flex flex-1 overflow-hidden">
-      <div className="flex-1 overflow-y-auto bg-white p-6">
-        <div className="mb-6 flex items-start justify-between">
+      <div className="flex flex-1 flex-col overflow-hidden bg-white">
+        <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-4">
           <div>
             <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Storefront</h1>
             <p className="text-sm text-[var(--color-muted)]">
@@ -113,7 +181,7 @@ function StorefrontSection() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
               >
-                Preview
+                Open public site
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M14 3h7m0 0v7m0-7L10 14" />
                 </svg>
@@ -122,24 +190,144 @@ function StorefrontSection() {
           </div>
         </div>
 
-        <StorefrontPanel
-          storefront={storefront ?? null}
-          publicUrl={publicUrl}
-          onToggleLive={handleToggleLive}
-          isOperator={isOperator}
-        />
+        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-6">
+          <TabButton active={tab === 'preview'} onClick={() => setTab('preview')}>
+            Preview
+          </TabButton>
+          <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
+            Settings
+          </TabButton>
+        </div>
+
+        {tab === 'preview' ? (
+          <div className="flex flex-1 flex-col overflow-hidden">
+            {storefront?.hasDraft && (
+              <DraftBanner
+                draftUpdatedAt={storefront.draftUpdatedAt ?? null}
+                publishing={publishing}
+                discarding={discarding}
+                onPublish={handlePublish}
+                onDiscard={handleDiscard}
+              />
+            )}
+            <div className="flex-1 overflow-hidden bg-[var(--color-surface)] p-4">
+              {previewUrl ? (
+                <iframe
+                  key={previewVersion}
+                  src={previewUrl}
+                  title="Storefront preview"
+                  className="h-full w-full rounded-lg border border-[var(--color-border)] bg-white shadow-sm"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-[var(--color-muted)]">
+                  Set up your subdomain in Settings to enable the preview.
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-6">
+            <StorefrontPanel
+              storefront={storefront ?? null}
+              publicUrl={publicUrl}
+              onToggleLive={handleToggleLive}
+              isOperator={isOperator}
+            />
+          </div>
+        )}
       </div>
 
       <div className="w-96 shrink-0">
         <AgentChat
           context={STOREFRONT_CONTEXT}
           onDataChange={handleDataChange}
+          onStreamEnd={handleStreamEnd}
           suggestedPrompts={STOREFRONT_PROMPTS}
           agentType="storefront"
         />
       </div>
     </div>
   )
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`-mb-px border-b-2 px-1 py-3 text-sm font-medium transition ${
+        active
+          ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+          : 'border-transparent text-[var(--color-muted)] hover:text-[var(--color-primary)]'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function DraftBanner({
+  draftUpdatedAt,
+  publishing,
+  discarding,
+  onPublish,
+  onDiscard,
+}: {
+  draftUpdatedAt: string | null
+  publishing: boolean
+  discarding: boolean
+  onPublish: () => void
+  onDiscard: () => void
+}) {
+  const editedLabel = draftUpdatedAt ? formatRelative(draftUpdatedAt) : null
+  return (
+    <div className="flex items-center justify-between border-b border-amber-200 bg-amber-50 px-6 py-3">
+      <div className="flex items-center gap-2 text-sm text-amber-900">
+        <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
+        <span className="font-medium">Unpublished changes</span>
+        {editedLabel && <span className="text-amber-700">· edited {editedLabel}</span>}
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={discarding || publishing}
+          className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
+        >
+          {discarding ? 'Discarding…' : 'Discard'}
+        </button>
+        <button
+          type="button"
+          onClick={onPublish}
+          disabled={publishing || discarding}
+          className="rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-amber-700 disabled:opacity-50"
+        >
+          {publishing ? 'Publishing…' : 'Publish'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function formatRelative(iso: string): string {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return ''
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (secs < 60) return 'just now'
+  const mins = Math.round(secs / 60)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.round(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.round(hrs / 24)
+  return `${days}d ago`
 }
 
 function StorefrontPanel({

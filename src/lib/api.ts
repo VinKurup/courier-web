@@ -97,6 +97,10 @@ export interface Storefront {
   seoDescription?: string
   faviconUrl?: string
   isLive: boolean
+  /** True when content fields have unpublished changes. */
+  hasDraft?: boolean
+  /** ISO timestamp of last draft edit (UTC). Used to render "edited 2m ago". */
+  draftUpdatedAt?: string | null
 }
 
 export interface Modifier {
@@ -426,6 +430,42 @@ export async function updateStorefront(
     body: JSON.stringify(data),
   })
   if (!res.ok) throw new Error('Failed to update storefront')
+  return res.json()
+}
+
+/** Promote the draft to published. Idempotent if there's no draft. */
+export async function publishStorefront(token: string): Promise<Storefront> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/publish`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to publish storefront')
+  const data = await res.json()
+  data.sections = normalizeSections(data.sections)
+  return data
+}
+
+/** Discard the pending draft. */
+export async function discardStorefrontDraft(token: string): Promise<Storefront> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/discard`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to discard storefront draft')
+  const data = await res.json()
+  data.sections = normalizeSections(data.sections)
+  return data
+}
+
+/** Mint a short-lived token for embedding the draft preview iframe. */
+export async function mintStorefrontPreviewToken(
+  token: string,
+): Promise<{ token: string; ttlSeconds: number }> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/preview-token`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to mint preview token')
   return res.json()
 }
 
@@ -1283,14 +1323,28 @@ export async function composeCoupon(
 
 // ─── Loyalty ────────────────────────────────────────────────────────────────
 
+export type LoyaltyEarnMode = 'PER_DOLLAR' | 'PER_ORDER'
+
 export interface LoyaltyProgram {
   id: string
   organizationId: string
   name: string
   isActive: boolean
+  earnMode: LoyaltyEarnMode
   earnRatePointsPerDollar: number
-  redemptionRateCentsPerPoint: number
-  minRedemptionPoints: number
+  earnPointsPerOrder: number
+  updatedAt: string
+  createdAt: string
+}
+
+export interface LoyaltyReward {
+  id: string
+  programId: string
+  name: string
+  menuItemId: string | null
+  pointCost: number
+  isActive: boolean
+  sortOrder: number
   updatedAt: string
   createdAt: string
 }
@@ -1298,9 +1352,16 @@ export interface LoyaltyProgram {
 export interface UpdateLoyaltyProgramInput {
   name?: string
   isActive?: boolean
+  earnMode?: LoyaltyEarnMode
   earnRatePointsPerDollar?: number
-  redemptionRateCentsPerPoint?: number
-  minRedemptionPoints?: number
+  earnPointsPerOrder?: number
+}
+
+export interface UpdateLoyaltyRewardInput {
+  name?: string
+  pointCost?: number
+  isActive?: boolean
+  sortOrder?: number
 }
 
 export async function fetchLoyaltyProgram(token: string): Promise<LoyaltyProgram> {
@@ -1330,14 +1391,61 @@ export async function updateLoyaltyProgram(
   return res.json()
 }
 
+export async function fetchLoyaltyRewards(token: string): Promise<LoyaltyReward[]> {
+  const res = await fetch(`${API_URL}/v1/loyalty/rewards`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch loyalty rewards')
+  return res.json()
+}
+
+export async function updateLoyaltyReward(
+  rewardId: string,
+  input: UpdateLoyaltyRewardInput,
+  token: string,
+): Promise<LoyaltyReward> {
+  const res = await fetch(`${API_URL}/v1/loyalty/rewards/${rewardId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(input),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to update reward')
+    throw new Error(body || 'Failed to update reward')
+  }
+  return res.json()
+}
+
+export async function deleteLoyaltyReward(rewardId: string, token: string): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/loyalty/rewards/${rewardId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to delete reward')
+    throw new Error(body || 'Failed to delete reward')
+  }
+}
+
+export interface LoyaltyDraftReward {
+  name: string
+  menuItemId: string
+  pointCost: number
+}
+
 export interface LoyaltyDraft {
   draftId: string
   organizationId: string
   name: string
   isActive: boolean
+  earnMode: LoyaltyEarnMode
   earnRatePointsPerDollar: number
-  redemptionRateCentsPerPoint: number
-  minRedemptionPoints: number
+  earnPointsPerOrder: number
+  rewards: LoyaltyDraftReward[]
+  riskFlags: string[]
   summary: string
 }
 
@@ -1345,14 +1453,18 @@ export type ComposeLoyaltyResult =
   | { ok: true; draft: LoyaltyDraft }
   | { ok: false; error: string; suggestions: string[] }
 
-export async function composeLoyaltyProgram(prompt: string, token: string): Promise<ComposeLoyaltyResult> {
+export async function composeLoyaltyProgram(
+  prompt: string,
+  token: string,
+  priorDraftId?: string,
+): Promise<ComposeLoyaltyResult> {
   const res = await fetch(`${API_URL}/v1/loyalty/compose`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, priorDraftId }),
   })
   if (!res.ok) {
     const body = await res.text().catch(() => 'Failed to compose loyalty program')
