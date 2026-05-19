@@ -190,7 +190,7 @@ function ExceptionCard({
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-white p-5 shadow-sm">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+        <p className="text-xs font-medium text-[var(--color-muted)]">
           New exception — review and activate
         </p>
         <code className="rounded bg-[var(--color-surface)] px-2 py-0.5 font-mono text-xs text-[var(--color-primary)]">

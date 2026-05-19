@@ -79,7 +79,7 @@ export function RewardCatalog() {
           ))}
         </ul>
       ) : (
-        <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-white px-4 py-6 text-center text-sm text-[var(--color-muted)]">
+        <div className="rounded-lg bg-[var(--color-surface)] px-4 py-6 text-center text-sm text-[var(--color-muted)]">
           No rewards yet — describe one in the composer above.
         </div>
       )}

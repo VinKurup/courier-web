@@ -6,6 +6,7 @@ import { fetchMyRestaurants, fetchMenu, formatPrice, updateMenuItemStatus, reord
 import type { MenuCategory } from '#/lib/api'
 import { AgentChat } from '#/components/dashboard/AgentChat'
 import { RequiresAdmin } from '#/components/RequiresAdmin'
+import { EmptyState } from '#/components/ui/EmptyState'
 import {
   DndContext,
   closestCenter,
@@ -136,7 +137,9 @@ function MenuSection() {
       <div className="flex-1 overflow-y-auto bg-white p-6">
         <div className="mb-6">
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
-          <p className="text-sm text-[var(--color-muted)]">{restaurant.name}</p>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            Categories, items, and what's in stock. Ask the assistant on the right to add or update items.
+          </p>
         </div>
         <MenuStatePanel
           categories={categories ?? []}
@@ -176,12 +179,10 @@ function MenuStatePanel({ categories, onToggleStock, onReorderCategories, onReor
 
   if (categories.length === 0) {
     return (
-      <div className="rounded-lg border-2 border-dashed border-[var(--color-border)] p-12 text-center">
-        <p className="text-lg font-medium text-[var(--color-primary)]">Your menu is empty</p>
-        <p className="mt-2 text-sm text-[var(--color-muted)]">
-          Use the assistant to create categories and add menu items.
-        </p>
-      </div>
+      <EmptyState
+        title="Your menu starts here"
+        description="Ask the assistant on the right to build your first category and add items."
+      />
     )
   }
 

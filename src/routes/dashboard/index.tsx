@@ -10,6 +10,7 @@ import {
   type AnalyticsHourPoint,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
+import { SetupTasks } from '#/components/dashboard/SetupTasks'
 
 export const Route = createFileRoute('/dashboard/')({
   component: HomeGate,
@@ -84,6 +85,8 @@ function HomeSection() {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-5xl space-y-6">
+          <SetupTasks restaurantId={restaurant.id} />
+
           <DailyHeadline summary={summary} />
 
           <KpiRow summary={summary} />

@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { useAuth } from '@clerk/react'
@@ -6,7 +6,6 @@ import {
   fetchStorefront,
   fetchMyRestaurants,
   updateStorefront,
-  fetchCustomDomainStatus,
   publishStorefront,
   discardStorefrontDraft,
   mintStorefrontPreviewToken,
@@ -21,8 +20,6 @@ import type {
   StorefrontFontPayload,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
-import { CUSTOM_DOMAIN_PHASE } from '#/lib/status-labels'
-import { StatusPill } from '#/components/ui/StatusPill'
 import { AgentChat } from '#/components/dashboard/AgentChat'
 import { ImagePicker } from '#/components/ImagePicker'
 import { AssetLibrary } from '#/components/storefront/AssetLibrary'
@@ -167,10 +164,10 @@ function StorefrontSection() {
   return (
     <div className="flex flex-1 overflow-hidden">
       <div className="flex flex-1 flex-col overflow-hidden bg-white">
-        <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-4">
+        <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-5">
           <div>
             <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Your page</h1>
-            <p className="text-sm text-[var(--color-muted)]">
+            <p className="mt-1 text-sm text-[var(--color-muted)]">
               {restaurant?.name ? `What customers see when they visit ${restaurant.name} online.` : 'What customers see when they visit you online.'}
             </p>
           </div>
@@ -370,23 +367,32 @@ function StorefrontPanel({
 
       {publicUrl && (
         <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
-          <h3 className="mb-2 font-semibold text-[var(--color-primary)]">Web address</h3>
-          <div className="flex items-center gap-2">
-            <span className="flex-1 truncate rounded bg-[var(--color-surface)] px-3 py-2 font-mono text-sm text-[var(--color-primary)]">
-              {storefront?.subdomain
-                ? `${storefront.subdomain}.${import.meta.env.VITE_BASE_DOMAIN || 'runyourtable.com'}`
-                : publicUrl}
-            </span>
-            <a
-              href={publicUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)]"
-            >
-              Open
-            </a>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 className="mb-2 font-semibold text-[var(--color-primary)]">Web address</h3>
+              <div className="flex items-center gap-2">
+                <span className="flex-1 truncate rounded bg-[var(--color-surface)] px-3 py-2 font-mono text-sm text-[var(--color-primary)]">
+                  {storefront?.subdomain
+                    ? `${storefront.subdomain}.${import.meta.env.VITE_BASE_DOMAIN || 'runyourtable.com'}`
+                    : publicUrl}
+                </span>
+                <a
+                  href={publicUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-muted)] transition hover:text-[var(--color-primary)]"
+                >
+                  Open
+                </a>
+              </div>
+            </div>
           </div>
-          {storefront?.customDomain && <CustomDomainStatus />}
+          <Link
+            to="/dashboard/settings/web-address"
+            className="mt-3 inline-block text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]"
+          >
+            Manage web address →
+          </Link>
         </div>
       )}
 
@@ -543,56 +549,6 @@ function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOp
           }}
         />
       )}
-    </div>
-  )
-}
-
-function CustomDomainStatus() {
-  const { getToken } = useAuth()
-  const { data } = useQuery({
-    queryKey: ['custom-domain-status'],
-    queryFn: async () => {
-      const token = await getToken()
-      if (!token) throw new Error('Not authenticated')
-      return fetchCustomDomainStatus(token)
-    },
-    refetchInterval: (q) => {
-      const phase = q.state.data?.status?.phase
-      return phase === 'pending_dns' || phase === 'pending_ssl' ? 10_000 : false
-    },
-  })
-
-  if (!data?.connected || !data.status) return null
-  const phase = data.status.phase
-  const status = CUSTOM_DOMAIN_PHASE[phase]
-  const isPending = phase === 'pending_dns' || phase === 'pending_ssl'
-
-  return (
-    <div className="mt-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-[var(--color-muted)]">Your own web address</p>
-          <p className="text-sm font-semibold text-[var(--color-primary)]">{data.domain}</p>
-        </div>
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
-      </div>
-      {isPending && (
-        <p className="mt-2 text-xs text-[var(--color-muted)]">
-          This usually takes a few minutes after your domain is pointed at us. We'll switch over automatically.
-        </p>
-      )}
-      {isPending && data.cnameTarget && (
-        <details className="mt-2 text-xs text-[var(--color-muted)]">
-          <summary className="cursor-pointer hover:text-[var(--color-primary)]">Technical setup details</summary>
-          <p className="mt-1.5">
-            Point a CNAME from your domain to{' '}
-            <span className="font-mono text-[var(--color-primary)]">{data.cnameTarget}</span>.
-          </p>
-        </details>
-      )}
-      {phase === 'error' && data.status.verificationErrors?.length ? (
-        <p className="mt-2 text-xs text-red-600">{data.status.verificationErrors[0]}</p>
-      ) : null}
     </div>
   )
 }

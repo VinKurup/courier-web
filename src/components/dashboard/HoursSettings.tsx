@@ -266,7 +266,7 @@ function UpcomingExceptions({ restaurantId }: { restaurantId: string }) {
       </h3>
       {isLoading && <p className="text-sm text-[var(--color-muted)]">Loading…</p>}
       {!isLoading && (!exceptions || exceptions.length === 0) && (
-        <p className="rounded border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-muted)]">
+        <p className="rounded bg-[var(--color-surface)] p-3 text-sm text-[var(--color-muted)]">
           Nothing scheduled in the next 90 days.
         </p>
       )}

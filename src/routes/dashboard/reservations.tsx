@@ -26,6 +26,8 @@ import {
 } from '#/lib/api'
 import { AddReservationModal } from '#/components/dashboard/AddReservationModal'
 import { ReservationSettingsModal } from '#/components/dashboard/ReservationSettingsModal'
+import { StatusPill } from '#/components/ui/StatusPill'
+import { RESERVATION_STATUS } from '#/lib/status-labels'
 
 export const Route = createFileRoute('/dashboard/reservations')({
   component: ReservationsSection,
@@ -34,12 +36,13 @@ export const Route = createFileRoute('/dashboard/reservations')({
 const STATUS_TABS = ['ALL', 'CONFIRMED', 'SEATED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
 type StatusTab = (typeof STATUS_TABS)[number]
 
-const STATUS_COLORS: Record<ReservationStatus, string> = {
-  CONFIRMED: 'bg-blue-100 text-blue-800',
-  SEATED: 'bg-green-100 text-green-800',
-  COMPLETED: 'bg-gray-100 text-gray-700',
-  NO_SHOW: 'bg-orange-100 text-orange-800',
-  CANCELLED: 'bg-red-100 text-red-800',
+const TAB_LABEL: Record<StatusTab, string> = {
+  ALL: 'All',
+  CONFIRMED: 'Confirmed',
+  SEATED: 'Seated',
+  COMPLETED: 'Completed',
+  NO_SHOW: 'No-show',
+  CANCELLED: 'Cancelled',
 }
 
 function ReservationsSection() {
@@ -138,13 +141,13 @@ function ReservationsSection() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-white px-6 py-4">
+      <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-white px-6 py-5">
         <div>
-          <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">Reservations</h1>
-          <p className="text-sm text-[var(--color-muted)]">
+          <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Reservations</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
             {hasBuckets
-              ? `${buckets!.length} party-size bucket${buckets!.length === 1 ? '' : 's'} configured`
-              : 'No buckets configured — set them up to start taking reservations'}
+              ? 'Take bookings and manage seatings.'
+              : 'Set up reservations to start taking bookings.'}
             {' · '}
             <button onClick={() => setShowSettings(true)} className="underline">
               Settings
@@ -255,7 +258,7 @@ function ReservationsSection() {
                     : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)]'
                 }`}
               >
-                {tab === 'ALL' ? 'All' : tab.replace('_', ' ')}
+                {TAB_LABEL[tab]}
               </button>
             ))}
           </div>
@@ -349,10 +352,10 @@ function ReservationCard({
       <button onClick={onToggle} className="flex w-full items-center gap-3 px-4 py-3 text-left">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-[var(--color-primary)]">{time}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_COLORS[reservation.status]}`}>
-              {reservation.status.replace('_', ' ')}
-            </span>
+            <span className="text-sm font-semibold text-[var(--color-primary)]">{time}</span>
+            <StatusPill tone={RESERVATION_STATUS[reservation.status].tone}>
+              {RESERVATION_STATUS[reservation.status].label}
+            </StatusPill>
             {reservation.source === 'STOREFRONT' && (
               <span className="rounded-full bg-[var(--color-accent)]/20 px-2 py-0.5 text-[10px] font-medium text-[var(--color-primary)]">
                 Online

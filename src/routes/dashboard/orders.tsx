@@ -95,9 +95,9 @@ function OrdersSection() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Header */}
-      <div className="border-b border-[var(--color-border)] bg-white px-6 py-4">
-        <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">Orders</h1>
-        <p className="text-sm text-[var(--color-muted)]">
+      <div className="border-b border-[var(--color-border)] bg-white px-6 py-5">
+        <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Orders</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">
           {orders.length} {orders.length === 1 ? activeTabLabel.replace(/s$/, '') : activeTabLabel}
         </p>
       </div>

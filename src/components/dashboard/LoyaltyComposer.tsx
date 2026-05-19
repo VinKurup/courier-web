@@ -181,7 +181,7 @@ function LoyaltyDraftCard({ draft, state, errorMessage, onConfirm, onCancel, onT
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-white p-5 shadow-sm">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+        <p className="text-xs font-medium text-[var(--color-muted)]">
           Rewards program — review and activate
         </p>
         <span
@@ -202,7 +202,7 @@ function LoyaltyDraftCard({ draft, state, errorMessage, onConfirm, onCancel, onT
 
       {draft.rewards.length > 0 && (
         <div className="mt-4">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+          <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">
             Reward catalog
           </p>
           <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)]">

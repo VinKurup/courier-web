@@ -11,7 +11,9 @@ import {
   useAuth,
   UserButton,
 } from "@clerk/react";
+import { useQuery } from "@tanstack/react-query";
 import { TrialBanner } from "#/components/TrialBanner";
+import { fetchStorefront } from "#/lib/api";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
@@ -20,6 +22,8 @@ export const Route = createFileRoute("/dashboard")({
 // URL paths stay frozen — only labels change. Keeps Clerk callbacks, email
 // receipt links, and bookmarks intact while the dashboard reads to operators
 // as restaurant terms instead of SaaS terms.
+// Subscription lives in the sidebar footer, not here — owners only touch it
+// when changing plans or cards, not as part of daily workflow.
 const sections = [
   { label: "Today", path: "/dashboard", adminOnly: true },
   { label: "Orders", path: "/dashboard/orders" },
@@ -30,16 +34,40 @@ const sections = [
   { label: "Your page", path: "/dashboard/storefront", adminOnly: true },
   { label: "Staff", path: "/dashboard/team", adminOnly: true },
   { label: "Settings", path: "/dashboard/settings", adminOnly: true },
-  { label: "Subscription", path: "/dashboard/billing", adminOnly: true },
 ] as const;
 
 function DashboardLayout() {
-  const { isSignedIn, isLoaded, orgId, orgRole } = useAuth();
+  const { isSignedIn, isLoaded, orgId, orgRole, getToken } = useAuth();
   const matchRoute = useMatchRoute();
   const isAdmin = orgRole === "org:admin";
   const visibleSections = sections.filter(
     (s) => !("adminOnly" in s) || !s.adminOnly || isAdmin,
   );
+
+  // Fetch storefront for the "View live page" link. Same queryKey as the
+  // Your page editor so this dedupes with pages that already loaded it.
+  // Admin-only because the API endpoint requires elevated access.
+  const { data: storefront } = useQuery({
+    queryKey: ["storefront"],
+    queryFn: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return fetchStorefront(token);
+    },
+    staleTime: 5 * 60 * 1000,
+    enabled: isSignedIn === true && Boolean(orgId) && isAdmin,
+  });
+
+  const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || "localhost:5174";
+  const protocol = baseDomain.startsWith("localhost") ? "http" : "https";
+  const publicHost = storefront?.customDomain
+    ? storefront.customDomain
+    : storefront?.subdomain
+      ? `${storefront.subdomain}.${baseDomain}`
+      : null;
+  const publicUrl = publicHost
+    ? `${storefront?.customDomain ? "https" : protocol}://${publicHost}`
+    : null;
 
   if (!isLoaded) {
     return (
@@ -136,12 +164,31 @@ function DashboardLayout() {
 
         {/* User area */}
         <div className="space-y-2 border-t border-[var(--color-border)] p-3">
-          <Link
-            to="/"
-            className="block rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] no-underline hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
-          >
-            View storefront
-          </Link>
+          {publicUrl ? (
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] no-underline hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
+            >
+              View live page ↗
+            </a>
+          ) : isAdmin ? (
+            <Link
+              to="/dashboard/storefront"
+              className="block rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] no-underline hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
+            >
+              View live page
+            </Link>
+          ) : null}
+          {isAdmin && (
+            <Link
+              to="/dashboard/billing"
+              className="block rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] no-underline hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]"
+            >
+              Subscription
+            </Link>
+          )}
           <div className="px-3 py-1">
             <UserButton />
           </div>
