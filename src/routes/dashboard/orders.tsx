@@ -2,6 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 import { useEffect, useState, useCallback } from 'react'
 import { fetchMyRestaurants, fetchOrders, formatPrice, markOrderReady, type Order } from '#/lib/api'
+import { StatusPill } from '#/components/ui/StatusPill'
+import { EmptyState } from '#/components/ui/EmptyState'
+import { ORDER_STATUS, ORDER_TAB_LABEL } from '#/lib/status-labels'
 
 const READY_BUTTON_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING'])
 
@@ -12,17 +15,10 @@ export const Route = createFileRoute('/dashboard/orders')({
 const STATUS_TABS = ['ALL', 'PENDING', 'ASSIGNED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'] as const
 type StatusTab = (typeof STATUS_TABS)[number]
 
-const STATUS_COLORS: Record<string, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  CONFIRMED: 'bg-blue-100 text-blue-800',
-  PREPARING: 'bg-blue-100 text-blue-800',
-  READY: 'bg-indigo-100 text-indigo-800',
-  ASSIGNED: 'bg-purple-100 text-purple-800',
-  PICKED_UP: 'bg-orange-100 text-orange-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  COMPLETED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-  REFUNDED: 'bg-gray-100 text-gray-800',
+const ORDER_TYPE_LABEL: Record<string, string> = {
+  PICKUP: 'Pickup',
+  DELIVERY: 'Delivery',
+  DINE_IN: 'Dine-in',
 }
 
 function OrdersSection() {
@@ -94,12 +90,16 @@ function OrdersSection() {
     )
   }
 
+  const activeTabLabel = activeTab === 'ALL' ? 'orders' : ORDER_TAB_LABEL[activeTab].toLowerCase()
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Header */}
       <div className="border-b border-[var(--color-border)] bg-white px-6 py-4">
         <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">Orders</h1>
-        <p className="text-sm text-[var(--color-muted)]">{orders.length} order{orders.length !== 1 ? 's' : ''}</p>
+        <p className="text-sm text-[var(--color-muted)]">
+          {orders.length} {orders.length === 1 ? activeTabLabel.replace(/s$/, '') : activeTabLabel}
+        </p>
       </div>
 
       {/* Status tabs */}
@@ -114,7 +114,7 @@ function OrdersSection() {
                 : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)]'
             }`}
           >
-            {tab === 'ALL' ? 'All' : tab.replace('_', ' ')}
+            {ORDER_TAB_LABEL[tab]}
           </button>
         ))}
       </div>
@@ -122,12 +122,15 @@ function OrdersSection() {
       {/* Order list */}
       <div className="flex-1 overflow-y-auto p-6">
         {orders.length === 0 ? (
-          <div className="mt-20 text-center">
-            <p className="text-sm text-[var(--color-muted)]">No orders yet.</p>
-          </div>
+          <EmptyState
+            title="No orders yet"
+            description="When customers place an order, it'll show up here."
+          />
         ) : (
           <div className="space-y-3">
-            {orders.map((order) => (
+            {orders.map((order) => {
+              const statusLabel = ORDER_STATUS[order.status]
+              return (
               <div
                 key={order.id}
                 className="rounded-lg border border-[var(--color-border)] bg-white"
@@ -139,14 +142,14 @@ function OrdersSection() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-3">
-                      <span className="font-mono text-sm font-bold text-[var(--color-primary)]">
-                        #{order.orderNumber}
+                      <span className="text-sm font-semibold text-[var(--color-primary)]">
+                        Order {order.orderNumber}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-800'}`}>
-                        {order.status.replace('_', ' ')}
-                      </span>
+                      {statusLabel && (
+                        <StatusPill tone={statusLabel.tone}>{statusLabel.label}</StatusPill>
+                      )}
                       <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-                        {order.type}
+                        {ORDER_TYPE_LABEL[order.type] ?? order.type}
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-[var(--color-muted)]">
@@ -210,7 +213,7 @@ function OrdersSection() {
 
                     {/* Items */}
                     <div className="mt-4">
-                      <p className="mb-2 text-xs font-semibold uppercase text-[var(--color-muted)]">Items</p>
+                      <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">Items</p>
                       <div className="space-y-1">
                         {order.items.map((item) => (
                           <div key={item.id} className="flex justify-between text-sm">
@@ -254,12 +257,12 @@ function OrdersSection() {
                     {/* Driver assignment */}
                     {order.assignments.length > 0 && (
                       <div className="mt-4 border-t border-[var(--color-border)] pt-3">
-                        <p className="mb-1 text-xs font-semibold uppercase text-[var(--color-muted)]">Driver</p>
+                        <p className="mb-1 text-xs font-medium text-[var(--color-muted)]">Driver</p>
                         {order.assignments
                           .filter((a) => a.status === 'ACCEPTED')
                           .map((a) => (
                             <p key={a.id} className="text-sm text-[var(--color-primary)]">
-                              Assigned — {a.driver.phone}
+                              On the way · {a.driver.phone}
                             </p>
                           ))}
                       </div>
@@ -267,7 +270,7 @@ function OrdersSection() {
                   </div>
                 )}
               </div>
-            ))}
+            )})}
           </div>
         )}
       </div>

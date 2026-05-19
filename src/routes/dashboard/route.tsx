@@ -17,17 +17,20 @@ export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
 });
 
+// URL paths stay frozen — only labels change. Keeps Clerk callbacks, email
+// receipt links, and bookmarks intact while the dashboard reads to operators
+// as restaurant terms instead of SaaS terms.
 const sections = [
-  { label: "Home", path: "/dashboard", adminOnly: true },
+  { label: "Today", path: "/dashboard", adminOnly: true },
   { label: "Orders", path: "/dashboard/orders" },
   { label: "Reservations", path: "/dashboard/reservations" },
   { label: "Menu", path: "/dashboard/menu", adminOnly: true },
-  { label: "Promos", path: "/dashboard/promos", adminOnly: true },
-  { label: "Loyalty", path: "/dashboard/loyalty", adminOnly: true },
+  { label: "Offers", path: "/dashboard/promos", adminOnly: true },
+  { label: "Rewards", path: "/dashboard/loyalty", adminOnly: true },
+  { label: "Your page", path: "/dashboard/storefront", adminOnly: true },
+  { label: "Staff", path: "/dashboard/team", adminOnly: true },
   { label: "Settings", path: "/dashboard/settings", adminOnly: true },
-  { label: "Storefront", path: "/dashboard/storefront", adminOnly: true },
-  { label: "Team", path: "/dashboard/team", adminOnly: true },
-  { label: "Billing", path: "/dashboard/billing", adminOnly: true },
+  { label: "Subscription", path: "/dashboard/billing", adminOnly: true },
 ] as const;
 
 function DashboardLayout() {

@@ -75,19 +75,21 @@ function HomeSection() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="border-b border-[var(--color-border)] bg-white px-6 py-4">
-        <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">{restaurant.name}</h1>
-        <p className="text-sm text-[var(--color-muted)]">
-          Today is {formatHumanDate(summary.today.date, summary.timezone)} ({summary.timezone})
+      <div className="border-b border-[var(--color-border)] bg-white px-6 py-5">
+        <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Today</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">
+          {restaurant.name} · {formatHumanDate(summary.today.date, summary.timezone)}
         </p>
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-5xl space-y-6">
+          <DailyHeadline summary={summary} />
+
           <KpiRow summary={summary} />
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card title="Last 7 days revenue">
+            <Card title="Last 7 days">
               <RevenueBarChart points={summary.last7Days.dailyRevenue} timezone={summary.timezone} />
             </Card>
 
@@ -96,7 +98,7 @@ function HomeSection() {
             </Card>
           </div>
 
-          <Card title="Top sellers — last 7 days">
+          <Card title="Best sellers this week">
             <TopItemsTable items={summary.topItems} />
           </Card>
 
@@ -114,6 +116,38 @@ function HomeSection() {
   )
 }
 
+function DailyHeadline({ summary }: { summary: AnalyticsSummary }) {
+  const revenue = summary.today.revenueInCents
+  const count = summary.today.orderCount
+  const yesterdayRevenue = summary.yesterday.revenueInCents
+  const delta =
+    yesterdayRevenue === 0
+      ? null
+      : Math.round(((revenue - yesterdayRevenue) / yesterdayRevenue) * 100)
+
+  let line: string
+  if (count === 0) {
+    line = "No orders yet today — your storefront is open and ready."
+  } else {
+    const orderWord = count === 1 ? 'order' : 'orders'
+    const pace =
+      delta == null
+        ? ''
+        : delta > 5
+          ? ` — ${delta}% ahead of yesterday.`
+          : delta < -5
+            ? ` — ${Math.abs(delta)}% behind yesterday.`
+            : ' — on pace with yesterday.'
+    line = `You've made ${formatPrice(revenue)} today from ${count} ${orderWord}${pace}`
+  }
+
+  return (
+    <p className="font-serif text-xl leading-snug text-[var(--color-primary)]">
+      {line}
+    </p>
+  )
+}
+
 function KpiRow({ summary }: { summary: AnalyticsSummary }) {
   const todayRevenue = summary.today.revenueInCents
   const yesterdayRevenue = summary.yesterday.revenueInCents
@@ -125,7 +159,7 @@ function KpiRow({ summary }: { summary: AnalyticsSummary }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Kpi
-        label="Revenue today"
+        label="Sales today"
         value={formatPrice(todayRevenue)}
         sub={
           delta == null
@@ -139,12 +173,12 @@ function KpiRow({ summary }: { summary: AnalyticsSummary }) {
         sub={`Yesterday ${summary.yesterday.orderCount}`}
       />
       <Kpi
-        label="Avg order today"
+        label="Average order"
         value={formatPrice(summary.today.avgOrderValueInCents)}
         sub={`Yesterday ${formatPrice(summary.yesterday.avgOrderValueInCents)}`}
       />
       <Kpi
-        label="7-day revenue"
+        label="This week"
         value={formatPrice(summary.last7Days.revenueInCents)}
         sub={`${summary.last7Days.orderCount} order${summary.last7Days.orderCount === 1 ? '' : 's'}`}
       />
@@ -154,8 +188,8 @@ function KpiRow({ summary }: { summary: AnalyticsSummary }) {
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-white p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">{label}</p>
+    <div className="rounded-xl border border-[var(--color-border)]/70 bg-white p-5">
+      <p className="text-sm text-[var(--color-muted)]">{label}</p>
       <p className="mt-1 font-serif text-2xl font-bold text-[var(--color-primary)]">{value}</p>
       <p className="mt-1 text-xs text-[var(--color-muted)]">{sub}</p>
     </div>
@@ -164,8 +198,8 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-white p-4">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted)]">{title}</p>
+    <div className="rounded-xl border border-[var(--color-border)]/70 bg-white p-5">
+      <p className="mb-3 text-sm font-medium text-[var(--color-primary)]">{title}</p>
       {children}
     </div>
   )
@@ -235,10 +269,10 @@ function TopItemsTable({ items }: { items: AnalyticsSummary['topItems'] }) {
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="text-left text-xs uppercase tracking-wide text-[var(--color-muted)]">
-          <th className="pb-2 font-semibold">Item</th>
-          <th className="pb-2 text-right font-semibold">Qty</th>
-          <th className="pb-2 text-right font-semibold">Revenue</th>
+        <tr className="text-left text-xs text-[var(--color-muted)]">
+          <th className="pb-2 font-medium">Item</th>
+          <th className="pb-2 text-right font-medium">Sold</th>
+          <th className="pb-2 text-right font-medium">Sales</th>
         </tr>
       </thead>
       <tbody>

@@ -15,13 +15,14 @@ import type {
   Storefront,
   StorefrontSection,
   StorefrontTheme,
-  CustomDomainPhase,
   StorefrontAsset,
   StorefrontAssetKind,
   StorefrontColorPayload,
   StorefrontFontPayload,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
+import { CUSTOM_DOMAIN_PHASE } from '#/lib/status-labels'
+import { StatusPill } from '#/components/ui/StatusPill'
 import { AgentChat } from '#/components/dashboard/AgentChat'
 import { ImagePicker } from '#/components/ImagePicker'
 import { AssetLibrary } from '#/components/storefront/AssetLibrary'
@@ -168,9 +169,9 @@ function StorefrontSection() {
       <div className="flex flex-1 flex-col overflow-hidden bg-white">
         <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-4">
           <div>
-            <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Storefront</h1>
+            <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Your page</h1>
             <p className="text-sm text-[var(--color-muted)]">
-              {restaurant?.name ?? 'Configure your public presence'}
+              {restaurant?.name ? `What customers see when they visit ${restaurant.name} online.` : 'What customers see when they visit you online.'}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -181,7 +182,7 @@ function StorefrontSection() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
               >
-                Open public site
+                View live page
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M14 3h7m0 0v7m0-7L10 14" />
                 </svg>
@@ -369,13 +370,13 @@ function StorefrontPanel({
 
       {publicUrl && (
         <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
-          <h3 className="mb-2 font-semibold text-[var(--color-primary)]">Public URL</h3>
+          <h3 className="mb-2 font-semibold text-[var(--color-primary)]">Web address</h3>
           <div className="flex items-center gap-2">
-            <code className="flex-1 rounded bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-primary)]">
+            <span className="flex-1 truncate rounded bg-[var(--color-surface)] px-3 py-2 font-mono text-sm text-[var(--color-primary)]">
               {storefront?.subdomain
                 ? `${storefront.subdomain}.${import.meta.env.VITE_BASE_DOMAIN || 'runyourtable.com'}`
                 : publicUrl}
-            </code>
+            </span>
             <a
               href={publicUrl}
               target="_blank"
@@ -563,36 +564,37 @@ function CustomDomainStatus() {
 
   if (!data?.connected || !data.status) return null
   const phase = data.status.phase
-  const tone = PHASE_TONES[phase]
+  const status = CUSTOM_DOMAIN_PHASE[phase]
+  const isPending = phase === 'pending_dns' || phase === 'pending_ssl'
 
   return (
     <div className="mt-3 rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-[var(--color-muted)]">Custom domain</p>
+          <p className="text-xs font-medium text-[var(--color-muted)]">Your own web address</p>
           <p className="text-sm font-semibold text-[var(--color-primary)]">{data.domain}</p>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${tone.classes}`}>
-          {tone.label}
-        </span>
+        <StatusPill tone={status.tone}>{status.label}</StatusPill>
       </div>
-      {phase !== 'active' && data.cnameTarget && (
+      {isPending && (
         <p className="mt-2 text-xs text-[var(--color-muted)]">
-          DNS target: <code className="text-[var(--color-primary)]">{data.cnameTarget}</code>
+          This usually takes a few minutes after your domain is pointed at us. We'll switch over automatically.
         </p>
+      )}
+      {isPending && data.cnameTarget && (
+        <details className="mt-2 text-xs text-[var(--color-muted)]">
+          <summary className="cursor-pointer hover:text-[var(--color-primary)]">Technical setup details</summary>
+          <p className="mt-1.5">
+            Point a CNAME from your domain to{' '}
+            <span className="font-mono text-[var(--color-primary)]">{data.cnameTarget}</span>.
+          </p>
+        </details>
       )}
       {phase === 'error' && data.status.verificationErrors?.length ? (
         <p className="mt-2 text-xs text-red-600">{data.status.verificationErrors[0]}</p>
       ) : null}
     </div>
   )
-}
-
-const PHASE_TONES: Record<CustomDomainPhase, { label: string; classes: string }> = {
-  pending_dns: { label: 'Waiting for DNS', classes: 'bg-amber-100 text-amber-700' },
-  pending_ssl: { label: 'Issuing SSL…', classes: 'bg-blue-100 text-blue-700' },
-  active: { label: 'Live', classes: 'bg-emerald-100 text-emerald-700' },
-  error: { label: 'Error', classes: 'bg-red-100 text-red-700' },
 }
 
 function ThemeField({

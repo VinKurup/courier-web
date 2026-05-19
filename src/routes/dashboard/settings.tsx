@@ -181,12 +181,12 @@ function SettingsSection() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="border-b border-[var(--color-border)] bg-white px-6 py-4">
-        <h1 className="font-serif text-xl font-bold text-[var(--color-primary)]">
+      <div className="border-b border-[var(--color-border)] bg-white px-6 py-5">
+        <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
           Settings
         </h1>
-        <p className="text-sm text-[var(--color-muted)]">
-          Manage your restaurant details and delivery settings.
+        <p className="mt-1 text-sm text-[var(--color-muted)]">
+          Your restaurant's address, hours, and how you get paid.
         </p>
       </div>
 
@@ -194,8 +194,8 @@ function SettingsSection() {
         <div className="mx-auto max-w-2xl space-y-8">
           {/* Restaurant Info */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
-              Restaurant Info
+            <h2 className="mb-4 font-serif text-base font-semibold text-[var(--color-primary)]">
+              Restaurant info
             </h2>
             <div className="space-y-4 rounded-lg border border-[var(--color-border)] bg-white p-5">
               <Field label="Restaurant Name" value={name} onChange={setName} />
@@ -232,7 +232,7 @@ function SettingsSection() {
 
           {/* Operating hours */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
+            <h2 className="mb-4 font-serif text-base font-semibold text-[var(--color-primary)]">
               Hours
             </h2>
             <HoursSettings restaurantId={restaurant.id} />
@@ -308,13 +308,12 @@ function SettingsSection() {
 
           {/* Accepted payment methods */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
-              Accepted at checkout
+            <h2 className="mb-4 font-serif text-base font-semibold text-[var(--color-primary)]">
+              How customers pay
             </h2>
             <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-white p-5">
               <p className="text-xs text-[var(--color-muted)]">
-                Choose how customers can pay on your storefront. At least one
-                must be enabled.
+                Pick the payment options customers see at checkout. You need at least one on.
               </p>
               <label className="flex items-center gap-3">
                 <input
@@ -324,7 +323,7 @@ function SettingsSection() {
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 <span className="text-sm font-medium text-[var(--color-primary)]">
-                  Pay online (Stripe)
+                  Pay online with card
                 </span>
               </label>
               <label className="flex items-center gap-3">
@@ -335,7 +334,7 @@ function SettingsSection() {
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 <span className="text-sm font-medium text-[var(--color-primary)]">
-                  Pay in-store at pickup
+                  Pay at pickup
                 </span>
               </label>
               {!acceptOnline && !acceptInStore && (
@@ -346,30 +345,30 @@ function SettingsSection() {
             </div>
           </section>
 
-          {/* Stripe Connect */}
+          {/* Get paid */}
           <section>
-            <h2 className="mb-4 text-sm font-semibold uppercase text-[var(--color-muted)]">
-              Stripe Connect
+            <h2 className="mb-4 font-serif text-base font-semibold text-[var(--color-primary)]">
+              Get paid
             </h2>
             <div className="rounded-lg border border-[var(--color-border)] bg-white p-5">
               {connectLoading ? (
                 <p className="text-sm text-[var(--color-muted)]">
-                  Loading payment status...
+                  Checking your payout setup…
                 </p>
               ) : !connectStatus ? (
                 <p className="text-sm text-red-600">
-                  {connectError ?? "Unable to load payment status."}
+                  {connectError ?? "We couldn't check your payout setup right now."}
                 </p>
               ) : connectStatus.onboardingComplete &&
                 connectStatus.chargesEnabled &&
                 connectStatus.payoutsEnabled ? (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex h-6 items-center rounded-full bg-green-100 px-2.5 text-xs font-semibold text-green-700">
-                      Connected
+                    <span className="inline-flex h-6 items-center rounded-full bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700">
+                      Ready
                     </span>
                     <span className="text-sm text-[var(--color-primary)]">
-                      Stripe is set up and ready to accept payments.
+                      You're set up to accept card payments and receive payouts.
                     </span>
                   </div>
                   <button
@@ -378,24 +377,24 @@ function SettingsSection() {
                     className="text-xs font-medium text-[var(--color-muted)] underline hover:text-[var(--color-primary)] disabled:opacity-50"
                   >
                     {connectStarting
-                      ? "Opening Stripe..."
-                      : "Update Stripe details"}
+                      ? "Opening…"
+                      : "Update your bank details"}
                   </button>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div>
                     <div className="mb-1 flex items-center gap-2">
-                      <span className="inline-flex h-6 items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-700">
+                      <span className="inline-flex h-6 items-center rounded-full bg-amber-50 px-2.5 text-xs font-semibold text-amber-800">
                         {connectStatus.connected
-                          ? "Action required"
-                          : "Not connected"}
+                          ? "Action needed"
+                          : "Not set up"}
                       </span>
                     </div>
                     <p className="text-sm text-[var(--color-primary)]">
                       {connectStatus.connected
-                        ? "Finish your Stripe setup to start accepting payments."
-                        : "Connect a Stripe account so customers can pay and you can receive payouts."}
+                        ? "Finish a few last details so we can deposit your sales to your bank."
+                        : "Set up payouts so customers can pay by card and money lands in your bank."}
                     </p>
                     {connectStatus.connected &&
                       connectStatus.requirements &&
@@ -413,10 +412,10 @@ function SettingsSection() {
                     className="rounded bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                   >
                     {connectStarting
-                      ? "Opening Stripe..."
+                      ? "Opening…"
                       : connectStatus.connected
-                        ? "Continue Stripe setup"
-                        : "Connect with Stripe"}
+                        ? "Finish setup"
+                        : "Set up payouts"}
                   </button>
                   {connectError && (
                     <p className="text-xs text-red-600">{connectError}</p>
