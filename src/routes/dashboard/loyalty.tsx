@@ -34,10 +34,10 @@ function LoyaltySection() {
       <div className="mx-auto max-w-3xl space-y-6 p-6">
         <div>
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
-            Loyalty
+            Rewards
           </h1>
           <p className="text-sm text-[var(--color-muted)]">
-            Reward repeat customers. Describe the program in plain English, or tweak the fields directly below.
+            Keep your regulars coming back. Describe your rewards program in plain English, or set it up below.
           </p>
         </div>
         <LoyaltyComposer onActivated={handleComposerActivated} />
@@ -140,8 +140,8 @@ function ProgramFormBody({
           </h2>
           <p className="text-xs text-[var(--color-muted)]">
             {isActive
-              ? "Active — signed-in customers earn points on delivered orders."
-              : "Off — no points are awarded. Existing balances are preserved."}
+              ? "On — your customers earn points on every order they pick up."
+              : "Off — no new points are earned. Past balances stay safe."}
           </p>
         </div>
         <Toggle

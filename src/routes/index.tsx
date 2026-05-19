@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 
 export const Route = createFileRoute('/')({
@@ -52,12 +52,15 @@ function LandingPage() {
               Book a walkthrough
               <span aria-hidden>→</span>
             </a>
-            <Link
-              to="/dashboard"
+            {/* Hard navigation — see Header.tsx for why. SPA Link causes the
+                shopper ClerkProvider to render the "Customer Portal" SignIn
+                briefly before swapping to the operator app. */}
+            <a
+              href="/dashboard"
               className="inline-flex items-center rounded-md border border-white/20 px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white no-underline transition hover:bg-white/5"
             >
               {isSignedIn ? 'Go to Dashboard' : 'Sign In'}
-            </Link>
+            </a>
           </div>
         </div>
       </section>

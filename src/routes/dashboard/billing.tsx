@@ -11,6 +11,8 @@ import {
   type Subscription,
 } from '#/lib/api'
 import { RequiresAdmin } from '#/components/RequiresAdmin'
+import { StatusPill } from '#/components/ui/StatusPill'
+import { SUBSCRIPTION_STATUS } from '#/lib/status-labels'
 
 interface BillingSearch {
   checkout?: 'success' | 'cancel'
@@ -77,9 +79,9 @@ function BillingPage() {
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">
       <div className="mb-8">
-        <h1 className="font-serif text-3xl font-bold text-[var(--color-primary)]">Billing</h1>
+        <h1 className="font-serif text-3xl font-bold text-[var(--color-primary)]">Subscription</h1>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
-          Manage your RunYourTable subscription.
+          Your plan, renewal date, and payment details.
         </p>
       </div>
 
@@ -346,29 +348,6 @@ function planLabel(tier: 'BASE' | 'PRO'): string {
 }
 
 function StatusBadge({ status }: { status: Subscription['status'] }) {
-  const styles: Record<Subscription['status'], string> = {
-    TRIALING: 'bg-blue-100 text-blue-800',
-    ACTIVE: 'bg-green-100 text-green-800',
-    PAST_DUE: 'bg-red-100 text-red-800',
-    CANCELED: 'bg-gray-100 text-gray-800',
-    UNPAID: 'bg-red-100 text-red-800',
-    INCOMPLETE: 'bg-amber-100 text-amber-800',
-    INCOMPLETE_EXPIRED: 'bg-gray-100 text-gray-800',
-    PAUSED: 'bg-gray-100 text-gray-800',
-  }
-  const labels: Record<Subscription['status'], string> = {
-    TRIALING: 'Trial',
-    ACTIVE: 'Active',
-    PAST_DUE: 'Past due',
-    CANCELED: 'Canceled',
-    UNPAID: 'Unpaid',
-    INCOMPLETE: 'Incomplete',
-    INCOMPLETE_EXPIRED: 'Expired',
-    PAUSED: 'Paused',
-  }
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}>
-      {labels[status]}
-    </span>
-  )
+  const { label, tone } = SUBSCRIPTION_STATUS[status]
+  return <StatusPill tone={tone}>{label}</StatusPill>
 }

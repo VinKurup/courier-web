@@ -43,11 +43,11 @@ function PromosSection() {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
-              Promos
+              Offers
             </h1>
-            {/* <p className="text-sm text-[var(--color-muted)]">
-              Describe a promo in plain English — the card appears, you click Activate.
-            </p> */}
+            <p className="text-sm text-[var(--color-muted)]">
+              Run a discount, a free item, or a buy-one-get-one. Describe it below.
+            </p>
           </div>
           <button
             type="button"
@@ -133,7 +133,7 @@ function ExistingPromos() {
     <div>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="font-serif text-base font-bold text-[var(--color-primary)]">
-          Your promos
+          Your offers
         </h2>
         <div className="flex gap-1 rounded-lg bg-[var(--color-surface)] p-1 text-xs">
           {tabs.map((t) => (
@@ -157,13 +157,13 @@ function ExistingPromos() {
         <p className="text-sm text-[var(--color-muted)]">Loading…</p>
       )}
       {!isLoading && totalCount === 0 && (
-        <p className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-muted)]">
-          No promos yet. Describe one above to get started.
+        <p className="rounded-lg bg-[var(--color-surface)] p-4 text-sm text-[var(--color-muted)]">
+          No offers yet — describe one above to get started.
         </p>
       )}
       {!isLoading && totalCount > 0 && visible.length === 0 && (
-        <p className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-muted)]">
-          No active promos right now.
+        <p className="rounded-lg bg-[var(--color-surface)] p-4 text-sm text-[var(--color-muted)]">
+          Nothing running right now.
         </p>
       )}
       {visible.length > 0 && (
@@ -214,8 +214,8 @@ function AdvancedAgentDrawer({
               Advanced chat
             </h2>
             <p className="text-xs text-[var(--color-muted)]">
-              For listing, bulk updates, and complex tweaks. The composer is
-              faster for most promos.
+              For listing, bulk updates, and tricky changes. The composer is
+              faster for most offers.
             </p>
           </div>
           <button
