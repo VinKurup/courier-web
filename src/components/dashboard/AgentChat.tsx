@@ -3,7 +3,8 @@ import { useAuth } from '@clerk/react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { useAgentChat, type StreamingBlock, type AgentMessage } from '#/hooks/use-agent-chat'
 import { confirmCouponDraft } from '#/lib/api'
-import type { CouponDraft } from '#/lib/api'
+import type { CouponDraft, StorefrontAsset, StorefrontImagePayload } from '#/lib/api'
+import { AssetPickerModal } from '#/components/storefront/AssetPickerModal'
 import { PromoCard, type PromoCardState } from './PromoCard'
 import { ActivityLine } from './agent/ActivityLine'
 import { TurnSummary, type ChangeEntry } from './agent/TurnSummary'
@@ -87,6 +88,7 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [attachError, setAttachError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [draftStates, setDraftStates] = useState<Record<string, PromoCardState>>({})
   const [draftErrors, setDraftErrors] = useState<Record<string, string>>({})
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -168,6 +170,18 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
   const removeAttachment = (idx: number) => {
     setAttachments((prev) => prev.filter((_, i) => i !== idx))
   }
+
+  const handlePickFromLibrary = (asset: StorefrontAsset) => {
+    if (asset.kind !== 'IMAGE') return
+    const payload = asset.payload as StorefrontImagePayload
+    setAttachments((prev) => [
+      ...prev,
+      { url: payload.url, kind: 'image', filename: asset.contextHint ?? 'library image' },
+    ])
+    setAttachError(null)
+  }
+
+  const showGalleryButton = agentType === 'storefront' || agentType === 'menu'
 
   const hasContent = messages.length > 0 || streamingBlocks.length > 0
 
@@ -296,6 +310,18 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
               <PaperclipIcon />
             )}
           </button>
+          {showGalleryButton && (
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              disabled={isStreaming}
+              title="Pick an image from your library"
+              className="shrink-0 rounded-lg border border-[var(--color-border)] px-2.5 py-2 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:opacity-50"
+              aria-label="Pick from library"
+            >
+              <GalleryIcon />
+            </button>
+          )}
           <textarea
             ref={inputRef}
             value={input}
@@ -315,6 +341,14 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
           </button>
         </div>
       </div>
+
+      {pickerOpen && (
+        <AssetPickerModal
+          kind="IMAGE"
+          onClose={() => setPickerOpen(false)}
+          onSelect={handlePickFromLibrary}
+        />
+      )}
     </div>
   )
 }
@@ -323,6 +357,16 @@ function PaperclipIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+    </svg>
+  )
+}
+
+function GalleryIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="9" cy="9" r="1.5" />
+      <path d="M21 15l-5-5L5 21" />
     </svg>
   )
 }

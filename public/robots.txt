@@ -1,3 +1,16 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
-Disallow:
+Allow: /
+Allow: /privacy
+Disallow: /dashboard
+Disallow: /power
+Disallow: /account
+Disallow: /sign-in
+Disallow: /sign-up
+
+# Marketing site sitemap (this domain)
+Sitemap: https://runyourtable.com/sitemap.xml
+
+# Master index of every live restaurant storefront — bootstraps crawler
+# discovery of tenant subdomains and custom domains.
+Sitemap: https://api.runyourtable.com/sitemap-index.xml
