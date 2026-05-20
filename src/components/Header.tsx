@@ -15,15 +15,12 @@ export default function Header() {
           </span>
         </Link>
         <div className="flex items-center gap-6 text-sm font-medium">
-          {/* Hard navigation so the operator ClerkProvider mounts from a fresh
-              boot instead of swapping mid-SPA-transition (which briefly renders
-              the shopper "Customer Portal" sign-in). */}
-          <a
-            href="/dashboard"
+          <Link
+            to="/dashboard"
             className="rounded bg-[var(--color-primary)] px-4 py-1.5 text-white no-underline transition hover:opacity-90"
           >
             {isSignedIn ? 'Dashboard' : 'Sign In'}
-          </a>
+          </Link>
         </div>
       </nav>
     </header>

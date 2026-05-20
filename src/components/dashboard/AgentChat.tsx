@@ -1,10 +1,17 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { useAuth } from '@clerk/react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { useAgentChat, type StreamingBlock, type AgentMessage } from '#/hooks/use-agent-chat'
 import { confirmCouponDraft } from '#/lib/api'
 import type { CouponDraft } from '#/lib/api'
 import { PromoCard, type PromoCardState } from './PromoCard'
+import { ActivityLine } from './agent/ActivityLine'
+import { TurnSummary, type ChangeEntry } from './agent/TurnSummary'
+import {
+  changeRowLabel,
+  getToolKind,
+  inflightLabel,
+} from './agent/tool-language'
 
 const MARKDOWN_COMPONENTS: Components = {
   p: ({ children }) => <p className="mb-2 last:mb-0 whitespace-pre-wrap">{children}</p>,
@@ -186,9 +193,6 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
       {/* Header */}
       <div className="flex h-12 items-center border-b border-[var(--color-border)] px-4">
         <h3 className="text-sm font-semibold text-[var(--color-primary)]">Assistant</h3>
-        {isStreaming && (
-          <span className="ml-2 text-xs text-[var(--color-muted)]">thinking...</span>
-        )}
       </div>
 
       {/* Messages */}
@@ -215,29 +219,21 @@ export function AgentChat({ context, onDataChange, onStreamEnd, suggestedPrompts
         )}
 
         <div className="space-y-2">
-          {/* Persisted messages */}
-          {messages.map((msg, i) => (
-            <MessageBubble
-              key={i}
-              message={msg}
-              draftStates={draftStates}
-              draftErrors={draftErrors}
-              onConfirmDraft={handleConfirmDraft}
-              onCancelDraft={handleCancelDraft}
-            />
-          ))}
+          {renderMessageHistory(messages, {
+            draftStates,
+            draftErrors,
+            onConfirmDraft: handleConfirmDraft,
+            onCancelDraft: handleCancelDraft,
+          })}
 
-          {/* Streaming blocks */}
-          {streamingBlocks.map((block, i) => (
-            <StreamingBlockView
-              key={`stream-${i}`}
-              block={block}
-              draftStates={draftStates}
-              draftErrors={draftErrors}
-              onConfirmDraft={handleConfirmDraft}
-              onCancelDraft={handleCancelDraft}
-            />
-          ))}
+          <StreamingTurn
+            blocks={streamingBlocks}
+            isStreaming={isStreaming}
+            draftStates={draftStates}
+            draftErrors={draftErrors}
+            onConfirmDraft={handleConfirmDraft}
+            onCancelDraft={handleCancelDraft}
+          />
         </div>
       </div>
 
@@ -338,125 +334,191 @@ interface DraftHandlers {
   onCancelDraft: (draftId: string) => void
 }
 
-function MessageBubble({
-  message,
-  draftStates,
-  draftErrors,
-  onConfirmDraft,
-  onCancelDraft,
-}: { message: AgentMessage } & DraftHandlers) {
-  if (message.role === 'user') {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-lg bg-[var(--color-primary)] px-3 py-2 text-sm text-white">
-          {message.content}
-        </div>
-      </div>
-    )
-  }
-
-  if (message.role === 'tool') {
-    const draft = !message.isError ? tryParseCouponDraft(message.toolName, message.content) : null
-    if (draft) {
-      return (
-        <PromoCard
-          draft={draft}
-          state={draftStates[draft.draftId] ?? 'pending'}
-          errorMessage={draftErrors[draft.draftId]}
-          onConfirm={() => onConfirmDraft(draft.draftId)}
-          onCancel={() => onCancelDraft(draft.draftId)}
-        />
-      )
-    }
-    return (
-      <div className="flex justify-start">
-        <div
-          className={`max-w-[85%] rounded border px-2.5 py-1.5 text-xs ${
-            message.isError
-              ? 'border-red-200 bg-red-50 text-red-600'
-              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          }`}
-        >
-          <span className="font-mono font-semibold">{message.toolName}</span>
-          <span className="ml-1.5 line-clamp-2">{message.content}</span>
-        </div>
-      </div>
-    )
-  }
-
-  // Assistant
+function UserBubble({ content }: { content: string }) {
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[85%] text-sm text-[var(--color-primary)]">
-        <AgentMarkdown content={message.content} />
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-lg bg-[var(--color-primary)] px-3 py-2 text-sm text-white">
+        {content}
       </div>
     </div>
   )
 }
 
-function StreamingBlockView({
-  block,
+function AssistantBubble({ content }: { content: string }) {
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[85%] text-sm text-[var(--color-primary)]">
+        <AgentMarkdown content={content} />
+      </div>
+    </div>
+  )
+}
+
+function toolMessageToEntry(msg: AgentMessage): ChangeEntry | null {
+  if (msg.role !== 'tool' || getToolKind(msg.toolName) === 'read') return null
+  // Persisted tool messages don't carry the original args, so labels fall
+  // back to the generic phrasing in the translation map ("Added a new
+  // item"). That's acceptable — the assistant's text usually names what
+  // changed in the preceding bubble.
+  const label = changeRowLabel(msg.toolName, undefined, msg.content, msg.isError ?? false)
+  if (!label) return null
+  return {
+    id: msg.toolCallId ?? `${msg.toolName}-${msg.content.slice(0, 16)}`,
+    label,
+    isError: msg.isError ?? false,
+  }
+}
+
+/**
+ * Walks the persisted message list and renders it as a mix of bubbles,
+ * promo cards, and grouped {@link TurnSummary} blocks. Consecutive
+ * tool messages collapse into one summary so a multi-tool turn reads as
+ * a single receipt.
+ */
+function renderMessageHistory(
+  messages: AgentMessage[],
+  handlers: DraftHandlers,
+): React.ReactNode[] {
+  const out: React.ReactNode[] = []
+  let pending: ChangeEntry[] = []
+
+  const flushPending = (key: string) => {
+    if (pending.length === 0) return
+    out.push(<TurnSummary key={`sum-${key}`} entries={pending} />)
+    pending = []
+  }
+
+  messages.forEach((msg, i) => {
+    if (msg.role === 'user') {
+      flushPending(`u-${i}`)
+      out.push(<UserBubble key={i} content={msg.content} />)
+      return
+    }
+    if (msg.role === 'assistant') {
+      flushPending(`a-${i}`)
+      if (msg.content) out.push(<AssistantBubble key={i} content={msg.content} />)
+      return
+    }
+    // role === 'tool'
+    const draft = !msg.isError ? tryParseCouponDraft(msg.toolName, msg.content) : null
+    if (draft) {
+      flushPending(`d-${i}`)
+      out.push(
+        <PromoCard
+          key={i}
+          draft={draft}
+          state={handlers.draftStates[draft.draftId] ?? 'pending'}
+          errorMessage={handlers.draftErrors[draft.draftId]}
+          onConfirm={() => handlers.onConfirmDraft(draft.draftId)}
+          onCancel={() => handlers.onCancelDraft(draft.draftId)}
+        />,
+      )
+      return
+    }
+    const entry = toolMessageToEntry(msg)
+    if (entry) pending.push(entry)
+  })
+  flushPending('end')
+  return out
+}
+
+/**
+ * Renders the in-progress agent turn: any streamed assistant text, any
+ * promo draft cards that have arrived mid-stream, completed write rows,
+ * and a single {@link ActivityLine} reflecting the most recent in-flight
+ * tool (or "Thinking…" when only text is streaming).
+ */
+function StreamingTurn({
+  blocks,
+  isStreaming,
   draftStates,
   draftErrors,
   onConfirmDraft,
   onCancelDraft,
-}: { block: StreamingBlock } & DraftHandlers) {
-  if (block.type === 'text') {
-    return (
-      <div className="flex justify-start">
-        <div className="max-w-[85%] text-sm text-[var(--color-primary)]">
-          <AgentMarkdown content={block.content} />
-          <span className="inline-block h-3 w-0.5 animate-pulse bg-[var(--color-primary)]" />
-        </div>
-      </div>
-    )
+}: {
+  blocks: StreamingBlock[]
+  isStreaming: boolean
+} & DraftHandlers) {
+  interface StreamingSlice {
+    textChunks: { id: string; content: string }[]
+    completedEntries: ChangeEntry[]
+    draftCards: { id: string; draft: CouponDraft }[]
+    inflight: { id: string; label: string } | null
   }
 
-  // Tool call
-  const { toolCall } = block
-  const resultText =
-    toolCall.status === 'done' && toolCall.result != null
-      ? typeof toolCall.result === 'string'
-        ? toolCall.result
-        : JSON.stringify(toolCall.result)
-      : ''
-  const draft =
-    toolCall.status === 'done' && !toolCall.isError
-      ? tryParseCouponDraft(toolCall.name, resultText)
-      : null
+  const { textChunks, completedEntries, draftCards, inflight } = useMemo<StreamingSlice>(() => {
+    const slice: StreamingSlice = {
+      textChunks: [],
+      completedEntries: [],
+      draftCards: [],
+      inflight: null,
+    }
 
-  if (draft) {
-    return (
-      <PromoCard
-        draft={draft}
-        state={draftStates[draft.draftId] ?? 'pending'}
-        errorMessage={draftErrors[draft.draftId]}
-        onConfirm={() => onConfirmDraft(draft.draftId)}
-        onCancel={() => onCancelDraft(draft.draftId)}
-      />
-    )
-  }
+    blocks.forEach((block, i) => {
+      if (block.type === 'text') {
+        slice.textChunks.push({ id: `t-${i}`, content: block.content })
+        return
+      }
+      const tc = block.toolCall
+      const kind = getToolKind(tc.name)
+      if (tc.status === 'running') {
+        // Most recent running tool wins — overwrites any earlier inflight.
+        slice.inflight = {
+          id: tc.id,
+          label: inflightLabel(tc.name, tc.args as Record<string, unknown> | undefined),
+        }
+        return
+      }
+      // status === 'done'
+      if (kind === 'interactive') {
+        const resultText =
+          tc.result != null
+            ? typeof tc.result === 'string'
+              ? tc.result
+              : JSON.stringify(tc.result)
+            : ''
+        const draft = !tc.isError ? tryParseCouponDraft(tc.name, resultText) : null
+        if (draft) {
+          slice.draftCards.push({ id: tc.id, draft })
+          return
+        }
+      }
+      const label = changeRowLabel(
+        tc.name,
+        tc.args as Record<string, unknown> | undefined,
+        tc.result,
+        tc.isError ?? false,
+      )
+      if (label) {
+        slice.completedEntries.push({ id: tc.id, label, isError: tc.isError ?? false })
+      }
+    })
+
+    return slice
+  }, [blocks])
+
+  if (!isStreaming && blocks.length === 0) return null
+
+  const activityLabel = inflight?.label ?? (isStreaming ? 'Thinking…' : null)
 
   return (
-    <div className="flex justify-start">
-      <div
-        className={`rounded border px-2.5 py-1.5 text-xs ${
-          toolCall.status === 'running'
-            ? 'border-blue-200 bg-blue-50 text-blue-600'
-            : toolCall.isError
-              ? 'border-red-200 bg-red-50 text-red-600'
-              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-        }`}
-      >
-        <span className="font-mono font-semibold">{toolCall.name}</span>
-        {toolCall.status === 'running' && (
-          <span className="ml-1.5 animate-pulse">running...</span>
-        )}
-        {toolCall.status === 'done' && resultText && (
-          <span className="ml-1.5 line-clamp-2">{resultText}</span>
-        )}
-      </div>
-    </div>
+    <>
+      {textChunks.map((t) => (
+        <AssistantBubble key={t.id} content={t.content} />
+      ))}
+      {completedEntries.length > 0 && <TurnSummary entries={completedEntries} />}
+      {draftCards.map((d) => (
+        <PromoCard
+          key={d.id}
+          draft={d.draft}
+          state={draftStates[d.draft.draftId] ?? 'pending'}
+          errorMessage={draftErrors[d.draft.draftId]}
+          onConfirm={() => onConfirmDraft(d.draft.draftId)}
+          onCancel={() => onCancelDraft(d.draft.draftId)}
+        />
+      ))}
+      {activityLabel && <ActivityLine label={activityLabel} />}
+    </>
   )
 }
 

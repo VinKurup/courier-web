@@ -14,6 +14,10 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { TrialBanner } from "#/components/TrialBanner";
 import { fetchStorefront } from "#/lib/api";
+import { NotificationsProvider } from "#/components/notifications/notifications-store";
+import { NotificationsHost } from "#/components/notifications/NotificationsHost";
+import { SoundPill } from "#/components/notifications/SoundPill";
+import { SnoozeChip } from "#/components/notifications/SnoozeChip";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardLayout,
@@ -40,6 +44,7 @@ function DashboardLayout() {
   const { isSignedIn, isLoaded, orgId, orgRole, getToken } = useAuth();
   const matchRoute = useMatchRoute();
   const isAdmin = orgRole === "org:admin";
+
   const visibleSections = sections.filter(
     (s) => !("adminOnly" in s) || !s.adminOnly || isAdmin,
   );
@@ -111,6 +116,7 @@ function DashboardLayout() {
   }
 
   return (
+    <NotificationsProvider>
     <div className="flex h-screen overflow-hidden bg-[var(--color-surface)]">
       {/* Sidebar */}
       <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--color-border)] bg-white">
@@ -197,9 +203,15 @@ function DashboardLayout() {
 
       {/* Main content */}
       <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="flex h-12 shrink-0 items-center justify-end gap-2 border-b border-[var(--color-border)] bg-white px-4">
+          <SnoozeChip />
+          <SoundPill />
+        </div>
         <TrialBanner />
         <Outlet />
       </div>
     </div>
+    <NotificationsHost />
+    </NotificationsProvider>
   );
 }

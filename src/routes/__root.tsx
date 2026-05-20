@@ -19,24 +19,25 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 })
 
 function RootLayout() {
-  // Swap on the target pathname (location), not the resolved one. useMatches()
-  // and resolvedLocation both lag during navigation, which causes operator
-  // routes to briefly render under the shopper ClerkProvider — surfacing the
-  // customer-portal sign-in to operators on every / -> /dashboard transition.
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isOperator =
+
+  // Shopper Clerk app is only used by /account (shopper order history +
+  // loyalty). Everything else in this app — marketing landing, operator
+  // dashboard, power admin — is operator-context.
+  const isShopper = pathname.startsWith('/account')
+  const publishableKey = isShopper
+    ? import.meta.env.VITE_SHOPPER_CLERK_PUBLISHABLE_KEY
+    : import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
+
+  // Chrome is a separate concern from provider: /dashboard and /power render
+  // their own sidebar/layout, while /, /account, /privacy use the marketing
+  // header/footer.
+  const isBareLayout =
     pathname.startsWith('/dashboard') || pathname.startsWith('/power')
 
-  // Swap Clerk app based on the route subtree. Operator paths use the
-  // existing Clerk app; everything else (storefront + shopper account) uses
-  // the shopper Clerk app.
-  const publishableKey = isOperator
-    ? import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
-    : import.meta.env.VITE_SHOPPER_CLERK_PUBLISHABLE_KEY
-
   return (
-    <ClerkProvider key={isOperator ? 'operator' : 'shopper'} publishableKey={publishableKey}>
-      {isOperator ? (
+    <ClerkProvider key={isShopper ? 'shopper' : 'operator'} publishableKey={publishableKey}>
+      {isBareLayout ? (
         <Outlet />
       ) : (
         <>

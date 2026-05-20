@@ -253,20 +253,6 @@ function OrdersSection() {
                         <span>{formatPrice(order.totalInCents)}</span>
                       </div>
                     </div>
-
-                    {/* Driver assignment */}
-                    {order.assignments.length > 0 && (
-                      <div className="mt-4 border-t border-[var(--color-border)] pt-3">
-                        <p className="mb-1 text-xs font-medium text-[var(--color-muted)]">Driver</p>
-                        {order.assignments
-                          .filter((a) => a.status === 'ACCEPTED')
-                          .map((a) => (
-                            <p key={a.id} className="text-sm text-[var(--color-primary)]">
-                              On the way · {a.driver.phone}
-                            </p>
-                          ))}
-                      </div>
-                    )}
                   </div>
                 )}
               </div>

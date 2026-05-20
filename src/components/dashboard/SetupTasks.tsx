@@ -24,11 +24,7 @@ export function SetupTasks({ restaurantId }: { restaurantId: string }) {
 
   const { data: menu, isLoading: loadingMenu } = useQuery({
     queryKey: ['my-menu', restaurantId],
-    queryFn: async () => {
-      const token = await getToken()
-      if (!token) throw new Error('Not authenticated')
-      return fetchMyMenu(restaurantId, token)
-    },
+    queryFn: () => fetchMyMenu(restaurantId),
     staleTime: 60_000,
   })
 

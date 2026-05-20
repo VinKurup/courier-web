@@ -292,15 +292,6 @@ export interface OrderItem {
   notes?: string
 }
 
-export interface OrderAssignment {
-  id: string
-  status: 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED'
-  driver: {
-    id: string
-    phone: string
-  }
-}
-
 export interface Order {
   id: string
   orderNumber: number
@@ -325,7 +316,6 @@ export interface Order {
   deliveredAt?: string
   cancelledAt?: string
   items: OrderItem[]
-  assignments: OrderAssignment[]
 }
 
 // ─── Authenticated API Calls ───────────────────────────────────────────────
@@ -339,8 +329,8 @@ export async function fetchMyRestaurants(token: string): Promise<Restaurant[]> {
   return res.json()
 }
 
-/** Fetch menu for a restaurant (authenticated, for dashboard) */
-export async function fetchMyMenu(restaurantId: string, token: string): Promise<MenuCategory[]> {
+/** Fetch a restaurant's menu via the public endpoint. */
+export async function fetchMyMenu(restaurantId: string): Promise<MenuCategory[]> {
   const res = await fetch(`${API_URL}/v1/restaurants/public/${restaurantId}/menu`)
   if (!res.ok) throw new Error('Failed to fetch menu')
   return res.json()
@@ -1159,7 +1149,7 @@ export interface ShopperLoyalty {
   totalSpentInCents: number
 }
 
-export interface ShopperOrder extends Omit<Order, 'assignments'> {
+export interface ShopperOrder extends Order {
   restaurant: { id: string; name: string; slug: string }
 }
 
