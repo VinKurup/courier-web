@@ -18,6 +18,7 @@ const ADDABLE_TYPES: SectionType[] = [
   'full_bleed_banner',
   'about',
   'gallery',
+  'columns',
   'cta',
   'menu',
   'hours',
@@ -30,6 +31,7 @@ const TYPE_LABELS: Record<SectionType, string> = {
   about: 'About',
   featured: 'Featured items',
   gallery: 'Gallery',
+  columns: 'Columns',
   cta: 'Call to action',
   menu: 'Menu',
   hours: 'Hours',
@@ -455,6 +457,16 @@ function PropsForm({
           </div>
         </div>
       )
+    case 'columns':
+      return (
+        <ColumnsEditor
+          heading={(props.heading as string) ?? ''}
+          subtitle={(props.subtitle as string) ?? ''}
+          align={((props.align as 'left' | 'center') ?? 'center')}
+          items={((props.items as Array<{ heading?: string; body?: string }>) ?? [])}
+          onUpdateProps={onUpdateProps}
+        />
+      )
     default:
       return null
   }
@@ -615,6 +627,102 @@ function GalleryEditor({
       >
         Add image from library
       </button>
+    </div>
+  )
+}
+
+function ColumnsEditor({
+  heading,
+  subtitle,
+  align,
+  items,
+  onUpdateProps,
+}: {
+  heading: string
+  subtitle: string
+  align: 'left' | 'center'
+  items: Array<{ heading?: string; body?: string }>
+  onUpdateProps: (patch: Record<string, unknown>) => void
+}) {
+  const updateItem = (idx: number, patch: { heading?: string; body?: string }) => {
+    const next = items.map((it, i) => (i === idx ? { ...it, ...patch } : it))
+    onUpdateProps({ items: next })
+  }
+  const addItem = () => onUpdateProps({ items: [...items, { heading: '', body: '' }] })
+  const removeItem = (idx: number) => onUpdateProps({ items: items.filter((_, i) => i !== idx) })
+  // columnCount is derived from items.length on the renderer when not set explicitly;
+  // leaving it implicit here keeps the form simple. 2-4 items renders 2-4 columns.
+
+  return (
+    <div className="space-y-3">
+      <TextRow
+        label="Section heading (optional)"
+        value={heading}
+        onChange={(v) => onUpdateProps({ heading: v })}
+      />
+      <TextRow
+        label="Subtitle (optional)"
+        value={subtitle}
+        onChange={(v) => onUpdateProps({ subtitle: v })}
+      />
+      <div>
+        <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">Text alignment</label>
+        <select
+          value={align}
+          onChange={(e) => onUpdateProps({ align: e.target.value })}
+          className="w-full rounded border border-[var(--color-border)] bg-white px-2 py-1.5 text-sm"
+        >
+          <option value="center">Centered</option>
+          <option value="left">Left-aligned</option>
+        </select>
+      </div>
+
+      <div>
+        <label className="mb-1 block text-xs font-medium text-[var(--color-muted)]">
+          Columns ({items.length} of 4 max — collapses to a single column on mobile)
+        </label>
+        <div className="space-y-2">
+          {items.map((item, idx) => (
+            <div key={idx} className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] p-2">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--color-muted)]">Column {idx + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => removeItem(idx)}
+                  className="rounded px-2 py-0.5 text-xs text-red-600 hover:bg-white"
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  placeholder="Column heading (e.g. Location)"
+                  value={item.heading ?? ''}
+                  onChange={(e) => updateItem(idx, { heading: e.target.value })}
+                  className="w-full rounded border border-[var(--color-border)] bg-white px-2 py-1.5 text-sm"
+                />
+                <textarea
+                  placeholder="Column body — use blank lines for paragraph breaks"
+                  value={item.body ?? ''}
+                  onChange={(e) => updateItem(idx, { body: e.target.value })}
+                  rows={3}
+                  className="w-full rounded border border-[var(--color-border)] bg-white px-2 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        {items.length < 4 && (
+          <button
+            type="button"
+            onClick={addItem}
+            className="mt-2 rounded border border-[var(--color-border)] px-2 py-1 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-surface)]"
+          >
+            + Add column
+          </button>
+        )}
+      </div>
     </div>
   )
 }

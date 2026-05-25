@@ -57,7 +57,7 @@ export interface StorefrontSection {
   id: string
   // 'footer' is legacy — top-level Storefront.footer is the supported path now.
   // Kept in the union for backward-compat reads of existing pilot storefronts.
-  type: 'hero' | 'about' | 'featured' | 'menu' | 'cta' | 'gallery' | 'hours' | 'footer' | 'full_bleed_banner'
+  type: 'hero' | 'about' | 'featured' | 'menu' | 'cta' | 'gallery' | 'hours' | 'footer' | 'full_bleed_banner' | 'columns'
   props: Record<string, unknown>
 }
 
