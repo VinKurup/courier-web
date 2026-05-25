@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 import { useEffect, useState, useCallback } from 'react'
-import { fetchMyRestaurants, fetchOrders, formatPrice, markOrderReady, type Order } from '#/lib/api'
+import { fetchMyRestaurants, fetchOrders, formatPrice, markOrderReady, refundOrder, type Order } from '#/lib/api'
 import { StatusPill } from '#/components/ui/StatusPill'
 import { EmptyState } from '#/components/ui/EmptyState'
 import { ORDER_STATUS, ORDER_TAB_LABEL } from '#/lib/status-labels'
@@ -29,6 +29,7 @@ function OrdersSection() {
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [markingReady, setMarkingReady] = useState<string | null>(null)
+  const [refundTarget, setRefundTarget] = useState<Order | null>(null)
 
   const loadOrders = useCallback(async (restId: string, status?: string) => {
     const token = await getToken()
@@ -80,6 +81,11 @@ function OrdersSection() {
     } finally {
       setMarkingReady(null)
     }
+  }
+
+  const handleRefunded = (updated: Order) => {
+    setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)))
+    setRefundTarget(null)
   }
 
   if (loading) {
@@ -252,13 +258,158 @@ function OrdersSection() {
                         <span>Total</span>
                         <span>{formatPrice(order.totalInCents)}</span>
                       </div>
+                      {order.refundedInCents > 0 && (
+                        <div className="flex justify-between text-red-600">
+                          <span>Refunded</span>
+                          <span>–{formatPrice(order.refundedInCents)}</span>
+                        </div>
+                      )}
                     </div>
+
+                    {refundEligibility(order).canRefund && (
+                      <div className="mt-4 flex items-center justify-between border-t border-[var(--color-border)] pt-3">
+                        <p className="text-xs text-[var(--color-muted)]">
+                          {order.refundedInCents > 0
+                            ? `${formatPrice(order.totalInCents - order.refundedInCents)} remaining`
+                            : 'Refunds to the customer’s card via Stripe.'}
+                        </p>
+                        <button
+                          onClick={() => setRefundTarget(order)}
+                          className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                        >
+                          {order.refundedInCents > 0 ? 'Refund more' : 'Refund'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             )})}
           </div>
         )}
+      </div>
+
+      {refundTarget && (
+        <RefundModal order={refundTarget} onClose={() => setRefundTarget(null)} onRefunded={handleRefunded} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Whether an order can be refunded through Stripe, and how much is left.
+ * Only ONLINE orders that captured (or were partially refunded) qualify —
+ * IN_STORE orders were cash at the counter and are refunded the same way.
+ */
+function refundEligibility(order: Order): { canRefund: boolean; maxRefundable: number } {
+  const maxRefundable = order.totalInCents - (order.refundedInCents ?? 0)
+  const canRefund =
+    order.paymentMethod === 'ONLINE' &&
+    (order.paymentStatus === 'CAPTURED' || order.paymentStatus === 'PARTIALLY_REFUNDED') &&
+    maxRefundable > 0
+  return { canRefund, maxRefundable }
+}
+
+interface RefundModalProps {
+  order: Order
+  onClose: () => void
+  onRefunded: (updated: Order) => void
+}
+
+function RefundModal({ order, onClose, onRefunded }: RefundModalProps) {
+  const { getToken } = useAuth()
+  const { maxRefundable } = refundEligibility(order)
+  const [amountDollars, setAmountDollars] = useState((maxRefundable / 100).toFixed(2))
+  const [reason, setReason] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const amountCents = Math.round((parseFloat(amountDollars) || 0) * 100)
+  const isFull = amountCents === maxRefundable
+  const valid = amountCents > 0 && amountCents <= maxRefundable
+
+  const submit = async () => {
+    if (!valid || submitting) return
+    const token = await getToken()
+    if (!token) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const updated = await refundOrder(order.id, token, {
+        // Omit the amount on a full refund so the server refunds the exact
+        // remaining balance (avoids a rounding mismatch on the cents).
+        amountInCents: isFull ? undefined : amountCents,
+        reason: reason.trim() || undefined,
+      })
+      onRefunded(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Refund failed')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 className="font-serif text-lg font-bold text-[var(--color-primary)]">
+          Refund order {order.orderNumber}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">
+          Up to {formatPrice(maxRefundable)} can be refunded to the customer’s card.
+        </p>
+
+        <label className="mt-4 block text-xs font-medium text-[var(--color-muted)]">Amount</label>
+        <div className="mt-1 flex items-center gap-2">
+          <span className="text-sm text-[var(--color-muted)]">$</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            value={amountDollars}
+            onChange={(e) => setAmountDollars(e.target.value)}
+            className="w-32 rounded border border-[var(--color-border)] px-2 py-1.5 text-sm focus:border-[var(--color-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+          />
+          {isFull && <span className="text-xs text-[var(--color-muted)]">Full refund</span>}
+        </div>
+
+        <label className="mt-4 block text-xs font-medium text-[var(--color-muted)]">
+          Reason <span className="font-normal">(optional)</span>
+        </label>
+        <input
+          type="text"
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="e.g. item out of stock"
+          className="mt-1 w-full rounded border border-[var(--color-border)] px-2 py-1.5 text-sm focus:border-[var(--color-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary)]"
+        />
+
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            disabled={submitting}
+            className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={submit}
+            disabled={!valid || submitting}
+            className="rounded-md bg-red-600 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+          >
+            {submitting ? 'Refunding…' : `Refund ${formatPrice(valid ? amountCents : 0)}`}
+          </button>
+        </div>
       </div>
     </div>
   )

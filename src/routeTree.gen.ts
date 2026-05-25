@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PowerRouteRouteImport } from './routes/power/route'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
@@ -34,6 +35,11 @@ import { Route as DashboardSettingsHoursRouteImport } from './routes/dashboard/s
 import { Route as DashboardSettingsGetPaidRouteImport } from './routes/dashboard/settings/get-paid'
 import { Route as DashboardSettingsCheckoutRouteImport } from './routes/dashboard/settings/checkout'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
@@ -188,6 +195,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/power': typeof PowerRouteRouteWithChildren
   '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/dashboard/settings': typeof DashboardSettingsRouteRouteWithChildren
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
@@ -242,6 +251,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/terms'
     | '/dashboard/settings'
     | '/dashboard/billing'
     | '/dashboard/loyalty'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/privacy'
+    | '/terms'
     | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/power'
     | '/privacy'
+    | '/terms'
     | '/dashboard/settings'
     | '/dashboard/billing'
     | '/dashboard/loyalty'
@@ -318,11 +330,19 @@ export interface RootRouteChildren {
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   PowerRouteRoute: typeof PowerRouteRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   AccountIndexRoute: typeof AccountIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -569,6 +589,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   PowerRouteRoute: PowerRouteRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   AccountIndexRoute: AccountIndexRoute,
 }
 export const routeTree = rootRouteImport

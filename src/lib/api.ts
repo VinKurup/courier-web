@@ -27,6 +27,8 @@ export interface Restaurant {
   deliveryOffsetMode?: DeliveryOffsetMode
   deliveryOffsetAmountInCents?: number
   acceptedPaymentMethods: PaymentMethod[]
+  collectsTax?: boolean
+  taxNumber?: string
   acceptsReservations?: boolean
   reservationWindowMinutes?: number
   defaultTurnTimeMinutes?: number
@@ -36,6 +38,31 @@ export interface Restaurant {
     assets?: Record<string, unknown>
     storefront?: Storefront
   }
+}
+
+export type FontSource = 'google' | 'fontshare'
+export type FontCategory = 'sans' | 'serif' | 'display' | 'script' | 'mono'
+
+/** The API's verdict on a single theme font — see courier-api font-catalog.ts. */
+export interface ResolvedFont {
+  requested: string
+  renderable: boolean
+  family: string | null
+  source: FontSource | null
+  cssFamily: string | null
+}
+
+export interface ResolvedThemeFonts {
+  heading: ResolvedFont | null
+  body: ResolvedFont | null
+  stylesheets: string[]
+}
+
+/** One entry in the platform font palette (GET /v1/storefronts/fonts). */
+export interface FontCatalogItem {
+  family: string
+  source: FontSource
+  category: FontCategory
 }
 
 export interface StorefrontTheme {
@@ -51,6 +78,8 @@ export interface StorefrontTheme {
   spacing?: 'compact' | 'normal' | 'spacious'
   /** @deprecated Use headingFont/bodyFont instead */
   fontFamily?: string
+  /** Server-resolved font verdict — populated on read responses, never stored. */
+  resolvedFonts?: ResolvedThemeFonts
 }
 
 export interface StorefrontSection {
@@ -308,6 +337,11 @@ export interface Order {
   tipInCents: number
   discountInCents: number
   totalInCents: number
+  paymentMethod?: 'ONLINE' | 'IN_STORE'
+  paymentStatus: 'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'REFUNDED' | 'PARTIALLY_REFUNDED'
+  refundedInCents: number
+  refundReason?: string
+  refundedAt?: string
   notes?: string
   createdAt: string
   confirmedAt?: string
@@ -334,6 +368,14 @@ export async function fetchMyMenu(restaurantId: string): Promise<MenuCategory[]>
   const res = await fetch(`${API_URL}/v1/restaurants/public/${restaurantId}/menu`)
   if (!res.ok) throw new Error('Failed to fetch menu')
   return res.json()
+}
+
+/** Fetch the platform font palette — every family the storefront can render. Public. */
+export async function fetchFontCatalog(): Promise<FontCatalogItem[]> {
+  const res = await fetch(`${API_URL}/v1/storefronts/fonts`)
+  if (!res.ok) throw new Error('Failed to fetch font catalog')
+  const data = await res.json()
+  return data.fonts as FontCatalogItem[]
 }
 
 /** Fetch storefront config (authenticated) */
@@ -706,10 +748,31 @@ export async function markOrderReady(orderId: string, token: string): Promise<Or
   return res.json()
 }
 
+/**
+ * Refund an online-paid order. Omit `amountInCents` for a full refund of the
+ * remaining balance; pass it for a partial refund. org:admin only on the API.
+ */
+export async function refundOrder(
+  orderId: string,
+  token: string,
+  body: { amountInCents?: number; reason?: string } = {},
+): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/payments/orders/${orderId}/refund`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new Error(data?.message ?? 'Failed to refund order')
+  }
+  return res.json()
+}
+
 /** Update restaurant details (authenticated) */
 export async function updateRestaurant(
   restaurantId: string,
-  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'deliveryOffsetMode' | 'deliveryOffsetAmountInCents' | 'acceptedPaymentMethods'>>,
+  data: Partial<Pick<Restaurant, 'name' | 'address' | 'city' | 'province' | 'postalCode' | 'phone' | 'email' | 'deliveryEnabled' | 'maxDeliveryRadiusKm' | 'deliveryOffsetMode' | 'deliveryOffsetAmountInCents' | 'acceptedPaymentMethods' | 'collectsTax' | 'taxNumber'>>,
   token: string,
 ): Promise<Restaurant> {
   const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}`, {

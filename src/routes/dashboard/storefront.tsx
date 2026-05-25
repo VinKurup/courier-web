@@ -17,7 +17,7 @@ import type {
   StorefrontAsset,
   StorefrontAssetKind,
   StorefrontColorPayload,
-  StorefrontFontPayload,
+  ResolvedFont,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
 import { AgentChat } from '#/components/dashboard/AgentChat'
@@ -28,6 +28,7 @@ import { SectionComposer } from '#/components/storefront/SectionComposer'
 import { HeaderEditor } from '#/components/storefront/HeaderEditor'
 import { FooterEditor } from '#/components/storefront/FooterEditor'
 import { AssetPickerModal } from '#/components/storefront/AssetPickerModal'
+import { FontCatalogModal } from '#/components/storefront/FontCatalogModal'
 import { RequiresAdmin } from '#/components/RequiresAdmin'
 
 export const Route = createFileRoute('/dashboard/storefront')({
@@ -480,18 +481,22 @@ function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOp
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const [picker, setPicker] = useState<PickerTarget | null>(null)
+  const [fontField, setFontField] = useState<ThemeFontKey | null>(null)
 
   const applyAsset = async (target: PickerTarget, asset: StorefrontAsset) => {
     const token = await getToken()
     if (!token) return
     const next: StorefrontTheme = { ...(theme ?? {}) }
-    if (target.kind === 'COLOR') {
-      const p = asset.payload as StorefrontColorPayload
-      next[target.field as ThemeColorKey] = p.hex
-    } else {
-      const p = asset.payload as StorefrontFontPayload
-      next[target.field as ThemeFontKey] = p.family
-    }
+    const p = asset.payload as StorefrontColorPayload
+    next[target.field as ThemeColorKey] = p.hex
+    await updateStorefront({ theme: next as unknown as Record<string, unknown> }, token)
+    queryClient.invalidateQueries({ queryKey: ['storefront'] })
+  }
+
+  const applyFont = async (field: ThemeFontKey, family: string) => {
+    const token = await getToken()
+    if (!token) return
+    const next: StorefrontTheme = { ...(theme ?? {}), [field]: family }
     await updateStorefront({ theme: next as unknown as Record<string, unknown> }, token)
     queryClient.invalidateQueries({ queryKey: ['storefront'] })
   }
@@ -501,7 +506,7 @@ function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOp
       <h3 className="mb-3 font-semibold text-[var(--color-primary)]">Theme</h3>
       <p className="mb-4 text-sm text-[var(--color-muted)]">
         {isOperator
-          ? 'Click any field to pick a value from the asset library.'
+          ? 'Click any field to change it. Fonts are picked from the supported palette.'
           : 'Ask the assistant to update colors, fonts, or layout.'}
       </p>
       <div className="grid grid-cols-2 gap-4">
@@ -525,17 +530,19 @@ function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOp
           value={theme?.textColor}
           onClick={isOperator ? () => setPicker({ field: 'textColor', kind: 'COLOR' }) : undefined}
         />
-        <ThemeField
+        <FontField
           label="Heading Font"
-          value={theme?.headingFont || theme?.fontFamily}
-          isColor={false}
-          onClick={isOperator ? () => setPicker({ field: 'headingFont', kind: 'FONT' }) : undefined}
+          requested={theme?.headingFont || theme?.fontFamily}
+          resolved={theme?.resolvedFonts?.heading}
+          isOperator={isOperator}
+          onPick={() => setFontField('headingFont')}
         />
-        <ThemeField
+        <FontField
           label="Body Font"
-          value={theme?.bodyFont}
-          isColor={false}
-          onClick={isOperator ? () => setPicker({ field: 'bodyFont', kind: 'FONT' }) : undefined}
+          requested={theme?.bodyFont}
+          resolved={theme?.resolvedFonts?.body}
+          isOperator={isOperator}
+          onPick={() => setFontField('bodyFont')}
         />
         <ThemeField label="Border Radius" value={theme?.borderRadius} isColor={false} />
       </div>
@@ -548,6 +555,97 @@ function ThemePanel({ theme, isOperator }: { theme: StorefrontTheme | null; isOp
             void applyAsset(picker, asset)
           }}
         />
+      )}
+
+      {fontField && (
+        <FontCatalogModal
+          current={fontField === 'headingFont' ? theme?.headingFont || theme?.fontFamily : theme?.bodyFont}
+          onClose={() => setFontField(null)}
+          onSelect={(family) => {
+            void applyFont(fontField, family)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * A theme font field that's honest about what visitors actually see. If the
+ * stored font (often imported from the restaurant's old site) isn't one the
+ * platform can render, we say so plainly and offer the two real choices —
+ * pick a supported font, or request the exact font as a white-glove setup —
+ * rather than implying a font that silently falls back to the default.
+ */
+function FontField({
+  label,
+  requested,
+  resolved,
+  isOperator,
+  onPick,
+}: {
+  label: string
+  requested?: string
+  resolved?: ResolvedFont | null
+  isOperator: boolean
+  onPick: () => void
+}) {
+  const unavailable = Boolean(requested) && resolved?.renderable === false
+  const Wrapper = isOperator ? 'button' : 'div'
+  return (
+    <div className="flex flex-col gap-1">
+      <Wrapper
+        type={isOperator ? 'button' : undefined}
+        onClick={isOperator ? onPick : undefined}
+        className={`flex items-center gap-2 text-left ${
+          isOperator ? 'rounded p-1.5 transition hover:bg-[var(--color-surface)]' : ''
+        }`}
+      >
+        <div className="min-w-0">
+          <span className="text-xs font-medium text-[var(--color-muted)]">{label}</span>
+          <p className="flex items-center gap-1.5 text-sm text-[var(--color-primary)]">
+            {requested || <span className="italic text-[var(--color-muted)]">Default</span>}
+            {resolved?.renderable && resolved.source === 'fontshare' && (
+              <span className="rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--color-muted)]">
+                Fontshare
+              </span>
+            )}
+            {unavailable && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-amber-700">
+                Not available
+              </span>
+            )}
+          </p>
+        </div>
+      </Wrapper>
+      {unavailable && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-800">
+          <p>
+            <span className="font-semibold">{requested}</span> isn’t available on the platform, so
+            visitors currently see your default font instead.
+          </p>
+          {isOperator && (
+            <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+              <button
+                type="button"
+                onClick={onPick}
+                className="font-medium text-amber-900 underline hover:no-underline"
+              >
+                Choose a supported font
+              </button>
+              <a
+                href={`mailto:support@runyourtable.com?subject=${encodeURIComponent(
+                  `Custom font request: ${requested}`,
+                )}&body=${encodeURIComponent(
+                  `We'd like to use "${requested}" on our storefront. Can you set it up?`,
+                )}`}
+                className="font-medium text-amber-900 underline hover:no-underline"
+              >
+                Request this exact font
+              </a>
+            </p>
+          )}
+        </div>
       )}
     </div>
   )
