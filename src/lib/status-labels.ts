@@ -43,7 +43,6 @@ export const ORDER_STATUS: Record<OrderStatus, StatusLabel> = {
 export const RESERVATION_STATUS: Record<ReservationStatus, StatusLabel> = {
   CONFIRMED: { label: 'Confirmed', tone: 'info' },
   SEATED: { label: 'Seated', tone: 'success' },
-  COMPLETED: { label: 'Completed', tone: 'neutral' },
   CANCELLED: { label: 'Cancelled', tone: 'danger' },
   NO_SHOW: { label: 'No-show', tone: 'warning' },
 }

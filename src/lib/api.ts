@@ -1565,7 +1565,7 @@ export function cartItemTotal(item: CartItem): number {
 
 // ─── Reservations ───────────────────────────────────────────────────────────
 
-export type ReservationStatus = 'CONFIRMED' | 'CANCELLED' | 'NO_SHOW' | 'SEATED' | 'COMPLETED'
+export type ReservationStatus = 'CONFIRMED' | 'CANCELLED' | 'NO_SHOW' | 'SEATED'
 export type ReservationSource = 'STAFF' | 'STOREFRONT'
 
 export interface ReservationBucket {
@@ -1603,7 +1603,6 @@ export interface Reservation {
   cancelledAt: string | null
   cancellationReason: string | null
   seatedAt: string | null
-  completedAt: string | null
   createdAt: string
   updatedAt: string
 }

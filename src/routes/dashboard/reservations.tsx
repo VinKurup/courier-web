@@ -33,14 +33,13 @@ export const Route = createFileRoute('/dashboard/reservations')({
   component: ReservationsSection,
 })
 
-const STATUS_TABS = ['ALL', 'CONFIRMED', 'SEATED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
+const STATUS_TABS = ['ALL', 'CONFIRMED', 'SEATED', 'NO_SHOW', 'CANCELLED'] as const
 type StatusTab = (typeof STATUS_TABS)[number]
 
 const TAB_LABEL: Record<StatusTab, string> = {
   ALL: 'All',
   CONFIRMED: 'Confirmed',
   SEATED: 'Seated',
-  COMPLETED: 'Completed',
   NO_SHOW: 'No-show',
   CANCELLED: 'Cancelled',
 }
@@ -387,14 +386,6 @@ function ReservationCard({
                 className="rounded-lg bg-green-600 px-3 py-1 text-xs font-medium text-white"
               >
                 Mark seated
-              </button>
-            )}
-            {reservation.status === 'SEATED' && (
-              <button
-                onClick={() => setStatus('COMPLETED')}
-                className="rounded-lg bg-gray-700 px-3 py-1 text-xs font-medium text-white"
-              >
-                Mark completed
               </button>
             )}
             {reservation.status === 'CONFIRMED' && (

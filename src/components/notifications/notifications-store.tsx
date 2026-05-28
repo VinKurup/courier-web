@@ -44,6 +44,7 @@ type Action =
 
 const SNOOZE_DURATION_MS = 5 * 60 * 1000
 const SNOOZE_STORAGE_KEY = 'ryt:snoozedUntil'
+const SOUND_STORAGE_KEY = 'ryt:soundEnabled'
 
 // sessionStorage hydration — snooze survives accidental reload during the
 // 5-minute window, clears on tab close. Past-due timestamps are discarded.
@@ -73,10 +74,32 @@ function writePersistedSnooze(snoozedUntil: number | null): void {
   }
 }
 
+function readPersistedSoundEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(SOUND_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writePersistedSoundEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (enabled) {
+      window.localStorage.setItem(SOUND_STORAGE_KEY, '1')
+    } else {
+      window.localStorage.removeItem(SOUND_STORAGE_KEY)
+    }
+  } catch {
+    // Storage may be unavailable (Safari private mode). Preference still works in-memory.
+  }
+}
+
 const initialState: State = {
   orderQueue: [],
   reservationToasts: [],
-  soundEnabled: false,
+  soundEnabled: readPersistedSoundEnabled(),
   snoozedUntil: readPersistedSnooze(),
 }
 
@@ -139,6 +162,26 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     writePersistedSnooze(state.snoozedUntil)
   }, [state.snoozedUntil])
+
+  useEffect(() => {
+    writePersistedSoundEnabled(state.soundEnabled)
+  }, [state.soundEnabled])
+
+  // Sound preference is restored from localStorage on load, but Safari/Chrome
+  // autoplay rules require a user gesture before AudioContext can resume.
+  // Attach a one-shot listener so the next interaction (anywhere) wakes it.
+  useEffect(() => {
+    if (!state.soundEnabled || chime.isReady()) return
+    const wake = () => {
+      void chime.ensureResumed()
+    }
+    window.addEventListener('pointerdown', wake, { once: true })
+    window.addEventListener('keydown', wake, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', wake)
+      window.removeEventListener('keydown', wake)
+    }
+  }, [state.soundEnabled, chime])
 
   const enqueueOrder = useCallback((order: OrderSummary) => {
     dispatch({ type: 'enqueue-order', order })
