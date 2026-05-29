@@ -88,6 +88,9 @@ export function PromoCard({
             {draft.freeItem.quantity > 1 ? `${draft.freeItem.quantity}× ` : ''}item
           </Row>
         )}
+        {draft.customerEligibility && (
+          <Row label="Eligible">{describeEligibility(draft.customerEligibility)}</Row>
+        )}
       </dl>
 
       {draft.riskFlags && draft.riskFlags.length > 0 && (
@@ -171,6 +174,20 @@ function describeRestrictions(r: { menuItemIds?: string[]; categoryIds?: string[
   if (items) parts.push(`${items} item${items > 1 ? 's' : ''}`)
   if (cats) parts.push(`${cats} categor${cats > 1 ? 'ies' : 'y'}`)
   return parts.join(', ')
+}
+
+function describeEligibility(e: {
+  requireMember?: boolean
+  firstOrderOnly?: boolean
+  minLifetimeOrders?: number
+  minLoyaltyPoints?: number
+}): string {
+  const parts: string[] = []
+  if (e.firstOrderOnly) parts.push('First order only')
+  else if (e.requireMember) parts.push('Members only')
+  if (e.minLifetimeOrders) parts.push(`${e.minLifetimeOrders}+ orders`)
+  if (e.minLoyaltyPoints) parts.push(`${e.minLoyaltyPoints}+ pts`)
+  return parts.join(', ') || '—'
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

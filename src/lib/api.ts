@@ -1254,6 +1254,13 @@ export interface CouponFreeItem {
   quantity: number
 }
 
+export interface CouponCustomerEligibility {
+  requireMember?: boolean
+  firstOrderOnly?: boolean
+  minLifetimeOrders?: number
+  minLoyaltyPoints?: number
+}
+
 export interface Coupon {
   id: string
   organizationId: string
@@ -1267,6 +1274,7 @@ export interface Coupon {
   perCustomerLimit: number | null
   itemRestrictions: CouponItemRestrictions | null
   freeItem: CouponFreeItem | null
+  customerEligibility: CouponCustomerEligibility | null
   startsAt: string | null
   expiresAt: string | null
   isActive: boolean
@@ -1293,6 +1301,7 @@ export interface CouponDraft {
   perCustomerLimit: number | null
   itemRestrictions: CouponItemRestrictions | null
   freeItem: CouponFreeItem | null
+  customerEligibility: CouponCustomerEligibility | null
   startsAt: string | null
   expiresAt: string | null
   summary: string

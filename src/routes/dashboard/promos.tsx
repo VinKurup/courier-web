@@ -358,6 +358,13 @@ function CouponMeta({ coupon }: { coupon: Coupon }) {
     const cats = coupon.itemRestrictions.categoryIds?.length ?? 0;
     if (items + cats > 0) bits.push(`${items + cats} restricted`);
   }
+  if (coupon.customerEligibility) {
+    const e = coupon.customerEligibility;
+    if (e.firstOrderOnly) bits.push("first order only");
+    else if (e.requireMember) bits.push("members only");
+    if (e.minLifetimeOrders) bits.push(`${e.minLifetimeOrders}+ orders`);
+    if (e.minLoyaltyPoints) bits.push(`${e.minLoyaltyPoints}+ pts`);
+  }
   if (bits.length === 0) return null;
   return (
     <p className="mt-1 text-xs text-[var(--color-muted)]">{bits.join(" • ")}</p>
