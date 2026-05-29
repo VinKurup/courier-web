@@ -24,6 +24,7 @@ import { Route as DashboardSetupRouteImport } from './routes/dashboard/setup'
 import { Route as DashboardReservationsRouteImport } from './routes/dashboard/reservations'
 import { Route as DashboardPromosRouteImport } from './routes/dashboard/promos'
 import { Route as DashboardOrdersRouteImport } from './routes/dashboard/orders'
+import { Route as DashboardNewslettersRouteImport } from './routes/dashboard/newsletters'
 import { Route as DashboardMenuRouteImport } from './routes/dashboard/menu'
 import { Route as DashboardLoyaltyRouteImport } from './routes/dashboard/loyalty'
 import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing'
@@ -110,6 +111,11 @@ const DashboardOrdersRoute = DashboardOrdersRouteImport.update({
   path: '/orders',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardNewslettersRoute = DashboardNewslettersRouteImport.update({
+  id: '/newsletters',
+  path: '/newsletters',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardMenuRoute = DashboardMenuRouteImport.update({
   id: '/menu',
   path: '/menu',
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
+  '/dashboard/newsletters': typeof DashboardNewslettersRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/promos': typeof DashboardPromosRoute
   '/dashboard/reservations': typeof DashboardReservationsRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
+  '/dashboard/newsletters': typeof DashboardNewslettersRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/promos': typeof DashboardPromosRoute
   '/dashboard/reservations': typeof DashboardReservationsRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/loyalty': typeof DashboardLoyaltyRoute
   '/dashboard/menu': typeof DashboardMenuRoute
+  '/dashboard/newsletters': typeof DashboardNewslettersRoute
   '/dashboard/orders': typeof DashboardOrdersRoute
   '/dashboard/promos': typeof DashboardPromosRoute
   '/dashboard/reservations': typeof DashboardReservationsRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
+    | '/dashboard/newsletters'
     | '/dashboard/orders'
     | '/dashboard/promos'
     | '/dashboard/reservations'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
+    | '/dashboard/newsletters'
     | '/dashboard/orders'
     | '/dashboard/promos'
     | '/dashboard/reservations'
@@ -307,6 +318,7 @@ export interface FileRouteTypes {
     | '/dashboard/billing'
     | '/dashboard/loyalty'
     | '/dashboard/menu'
+    | '/dashboard/newsletters'
     | '/dashboard/orders'
     | '/dashboard/promos'
     | '/dashboard/reservations'
@@ -441,6 +453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrdersRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/newsletters': {
+      id: '/dashboard/newsletters'
+      path: '/newsletters'
+      fullPath: '/dashboard/newsletters'
+      preLoaderRoute: typeof DashboardNewslettersRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/menu': {
       id: '/dashboard/menu'
       path: '/menu'
@@ -543,6 +562,7 @@ interface DashboardRouteRouteChildren {
   DashboardBillingRoute: typeof DashboardBillingRoute
   DashboardLoyaltyRoute: typeof DashboardLoyaltyRoute
   DashboardMenuRoute: typeof DashboardMenuRoute
+  DashboardNewslettersRoute: typeof DashboardNewslettersRoute
   DashboardOrdersRoute: typeof DashboardOrdersRoute
   DashboardPromosRoute: typeof DashboardPromosRoute
   DashboardReservationsRoute: typeof DashboardReservationsRoute
@@ -557,6 +577,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardBillingRoute: DashboardBillingRoute,
   DashboardLoyaltyRoute: DashboardLoyaltyRoute,
   DashboardMenuRoute: DashboardMenuRoute,
+  DashboardNewslettersRoute: DashboardNewslettersRoute,
   DashboardOrdersRoute: DashboardOrdersRoute,
   DashboardPromosRoute: DashboardPromosRoute,
   DashboardReservationsRoute: DashboardReservationsRoute,

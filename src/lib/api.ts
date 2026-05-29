@@ -1806,3 +1806,78 @@ export async function bookReservation(slug: string, dto: CreateReservationInput)
   }
   return res.json()
 }
+
+// ─── Newsletters ────────────────────────────────────────────────────────────
+
+export interface NewsletterDraft {
+  draftId: string
+  organizationId: string
+  subject: string
+  bodyText: string
+  bodyHtml: string
+  promptUsed: string
+}
+
+export type ComposeNewsletterResult =
+  | { ok: true; draft: NewsletterDraft }
+  | { ok: false; error: string; suggestions: string[] }
+
+export interface NewsletterListItem {
+  id: string
+  subject: string
+  status: 'SENDING' | 'SENT' | 'FAILED'
+  recipientCount: number
+  sentCount: number
+  bouncedCount: number
+  sentAt: string | null
+  createdAt: string
+}
+
+export async function composeNewsletter(
+  prompt: string,
+  token: string,
+  priorDraftId?: string,
+): Promise<ComposeNewsletterResult> {
+  const res = await fetch(`${API_URL}/v1/newsletters/compose`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ prompt, priorDraftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to compose newsletter')
+    throw new Error(body || 'Failed to compose newsletter')
+  }
+  return res.json()
+}
+
+export async function sendNewsletter(
+  draftId: string,
+  token: string,
+): Promise<{ newsletterId: string; recipientCount: number }> {
+  const res = await fetch(`${API_URL}/v1/newsletters/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ draftId }),
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to send newsletter')
+    throw new Error(body || 'Failed to send newsletter')
+  }
+  return res.json()
+}
+
+export async function getNewsletterAudienceCount(token: string): Promise<{ count: number }> {
+  const res = await fetch(`${API_URL}/v1/newsletters/audience-count`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch audience count')
+  return res.json()
+}
+
+export async function listNewsletters(token: string): Promise<NewsletterListItem[]> {
+  const res = await fetch(`${API_URL}/v1/newsletters`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to list newsletters')
+  return res.json()
+}

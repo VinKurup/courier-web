@@ -34,6 +34,7 @@ const sections = [
   { label: "Reservations", path: "/dashboard/reservations" },
   { label: "Menu", path: "/dashboard/menu", adminOnly: true },
   { label: "Offers", path: "/dashboard/promos", adminOnly: true },
+  { label: "Newsletters", path: "/dashboard/newsletters", adminOnly: true },
   { label: "Rewards", path: "/dashboard/loyalty", adminOnly: true },
   { label: "Your page", path: "/dashboard/storefront", adminOnly: true },
   { label: "Staff", path: "/dashboard/team", adminOnly: true },
