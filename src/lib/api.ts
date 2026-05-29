@@ -437,6 +437,47 @@ export async function fetchCustomDomainStatus(
   return res.json()
 }
 
+export interface ConnectCustomDomainResponse {
+  domain: string
+  status: { phase: CustomDomainPhase; verificationErrors?: string[] }
+  instructions: {
+    recordType: 'CNAME'
+    name: string
+    target: string
+    ttl: string
+    note: string
+  }
+}
+
+/** Register the org's custom domain with Cloudflare for SaaS. */
+export async function connectCustomDomain(
+  domain: string,
+  token: string,
+): Promise<ConnectCustomDomainResponse> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/custom-domain`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ domain }),
+  })
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null
+    throw new Error(body?.message || 'Failed to connect domain')
+  }
+  return res.json()
+}
+
+/** Remove the org's custom domain registration from Cloudflare. */
+export async function disconnectCustomDomain(token: string): Promise<void> {
+  const res = await fetch(`${API_URL}/v1/brand/storefront/custom-domain`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to disconnect domain')
+}
+
 /** Update storefront config (authenticated) */
 export async function updateStorefront(
   data: {
