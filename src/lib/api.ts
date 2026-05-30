@@ -349,6 +349,9 @@ export interface Order {
   pickedUpAt?: string
   deliveredAt?: string
   cancelledAt?: string
+  cancellationReason?: string
+  cancelledBy?: string
+  courierExternalId?: string
   items: OrderItem[]
 }
 
@@ -786,6 +789,78 @@ export async function markOrderReady(orderId: string, token: string): Promise<Or
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!res.ok) throw new Error('Failed to mark order ready')
+  return res.json()
+}
+
+/** Mark a pickup order as picked up by the customer. Closes the order out. */
+export async function markOrderPickedUp(orderId: string, token: string): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/mark-picked-up`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to mark order picked up')
+  return res.json()
+}
+
+export interface CancelOrderBody {
+  reason: string
+  refundMode: 'full' | 'partial' | 'none'
+  refundAmountInCents?: number
+}
+
+/**
+ * Cancel an order. Cancels the courier delivery (if dispatched), optionally
+ * refunds, and flips the order to CANCELLED. Returns 409 if the courier
+ * rejects (driver already en route). org:admin only on the API.
+ */
+export async function cancelOrder(orderId: string, token: string, body: CancelOrderBody): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}))
+    throw new Error(payload.message || 'Failed to cancel order')
+  }
+  return res.json()
+}
+
+/** Remove a line item from an order; refunds the line value if Stripe-eligible. */
+export async function removeOrderItem(
+  orderId: string,
+  itemId: string,
+  token: string,
+  body: { reason: string },
+): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/items/${itemId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}))
+    throw new Error(payload.message || 'Failed to remove item')
+  }
+  return res.json()
+}
+
+/** Reduce quantity and/or modify notes on a line item. */
+export async function updateOrderItem(
+  orderId: string,
+  itemId: string,
+  token: string,
+  body: { quantity?: number; notes?: string | null; reason: string },
+): Promise<Order> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/items/${itemId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}))
+    throw new Error(payload.message || 'Failed to update item')
+  }
   return res.json()
 }
 
