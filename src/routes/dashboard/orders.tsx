@@ -1,10 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useAuth } from '@clerk/react'
-import { useEffect, useState, useCallback } from 'react'
 import {
   cancelOrder,
   fetchMyRestaurants,
-  fetchOrders,
+  fetchOrderEvents,
+  fetchOrderHistory,
+  fetchTodayOrders,
   formatPrice,
   markOrderPickedUp,
   markOrderReady,
@@ -12,20 +15,39 @@ import {
   removeOrderItem,
   updateOrderItem,
   type Order,
+  type OrderEventRow,
+  type OrderHistoryPage,
   type OrderItem,
 } from '#/lib/api'
-import { StatusPill } from '#/components/ui/StatusPill'
 import { EmptyState } from '#/components/ui/EmptyState'
-import { ORDER_STATUS, ORDER_TAB_LABEL } from '#/lib/status-labels'
+import { ORDER_STATUS } from '#/lib/status-labels'
+import { getSocket } from '#/lib/socket'
 
 const READY_BUTTON_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING'])
 const CANCELLABLE_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING', 'READY'])
 const EDITABLE_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING'])
 
-// PICKED_UP is shared between pickup (customer took it) and delivery (driver
-// took it). The central label assumes delivery; override for pickup orders.
+// Type-aware terminal: pickup/dine-in end at PICKED_UP, delivery at DELIVERED.
+const PICKUP_TERMINAL_STATUSES = new Set(['PICKED_UP', 'DELIVERED', 'CANCELLED', 'REFUNDED'])
+const DELIVERY_TERMINAL_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'REFUNDED'])
+
+function isOrderTerminal(order: Order): boolean {
+  return order.type === 'DELIVERY'
+    ? DELIVERY_TERMINAL_STATUSES.has(order.status)
+    : PICKUP_TERMINAL_STATUSES.has(order.status)
+}
+
+const ORDER_TYPE_LABEL: Record<string, string> = {
+  PICKUP: 'Pickup',
+  DELIVERY: 'Delivery',
+  DINE_IN: 'Dine-in',
+}
+
+// PICKED_UP is shared between pickup ("customer took it") and delivery
+// ("driver in transit"). The central label assumes delivery; override for
+// pickup/dine-in so a closed-out pickup doesn't read "Out for delivery".
 function orderStatusLabel(order: Order) {
-  if (order.type === 'PICKUP' && order.status === 'PICKED_UP') {
+  if (order.type !== 'DELIVERY' && order.status === 'PICKED_UP') {
     return { label: 'Picked up', tone: 'success' as const }
   }
   return ORDER_STATUS[order.status]
@@ -35,21 +57,13 @@ export const Route = createFileRoute('/dashboard/orders')({
   component: OrdersSection,
 })
 
-const STATUS_TABS = ['ALL', 'PENDING', 'ASSIGNED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'] as const
-type StatusTab = (typeof STATUS_TABS)[number]
-
-const ORDER_TYPE_LABEL: Record<string, string> = {
-  PICKUP: 'Pickup',
-  DELIVERY: 'Delivery',
-  DINE_IN: 'Dine-in',
-}
+type Tab = 'today' | 'history'
 
 function OrdersSection() {
   const { getToken } = useAuth()
-  const [orders, setOrders] = useState<Order[]>([])
-  const [restaurantId, setRestaurantId] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<StatusTab>('ALL')
-  const [loading, setLoading] = useState(true)
+  const queryClient = useQueryClient()
+
+  const [tab, setTab] = useState<Tab>('today')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [markingReady, setMarkingReady] = useState<string | null>(null)
   const [markingPickedUp, setMarkingPickedUp] = useState<string | null>(null)
@@ -57,41 +71,59 @@ function OrdersSection() {
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null)
   const [editItemTarget, setEditItemTarget] = useState<{ order: Order; item: OrderItem } | null>(null)
 
-  const loadOrders = useCallback(async (restId: string, status?: string) => {
-    const token = await getToken()
-    if (!token) return
-    const data = await fetchOrders(restId, token, status === 'ALL' ? undefined : status)
-    setOrders(data)
-  }, [getToken])
-
-  useEffect(() => {
-    ;(async () => {
+  const { data: restaurants, isLoading: loadingRestaurants } = useQuery({
+    queryKey: ['my-restaurants'],
+    queryFn: async () => {
       const token = await getToken()
-      if (!token) return
-      const restaurants = await fetchMyRestaurants(token)
-      const restId = restaurants?.[0]?.id
-      if (restId) {
-        setRestaurantId(restId)
-        await loadOrders(restId)
-      }
-      setLoading(false)
-    })()
-  }, [getToken, loadOrders])
+      if (!token) throw new Error('Not authenticated')
+      return fetchMyRestaurants(token)
+    },
+    staleTime: 5 * 60 * 1000,
+  })
+  const restaurant = restaurants?.[0]
+  const restaurantId = restaurant?.id
 
-  // Poll every 15s
+  // Live channel: any of these events means today's queue may have changed.
+  // We invalidate, React Query refetches once. The 30s refetchInterval on the
+  // Today query is the belt-and-suspenders backup for missed sockets.
   useEffect(() => {
     if (!restaurantId) return
-    const interval = setInterval(() => {
-      loadOrders(restaurantId, activeTab === 'ALL' ? undefined : activeTab)
-    }, 15_000)
-    return () => clearInterval(interval)
-  }, [restaurantId, activeTab, loadOrders])
-
-  const handleTabChange = (tab: StatusTab) => {
-    setActiveTab(tab)
-    if (restaurantId) {
-      loadOrders(restaurantId, tab === 'ALL' ? undefined : tab)
+    const socket = getSocket(() => getToken())
+    const invalidateToday = () => {
+      queryClient.invalidateQueries({ queryKey: ['orders-today', restaurantId] })
     }
+    socket.on('order:new', invalidateToday)
+    socket.on('order:acked', invalidateToday)
+    socket.on('order:cancelled', invalidateToday)
+    socket.on('order:status', invalidateToday)
+    if (!socket.connected) socket.connect()
+    return () => {
+      socket.off('order:new', invalidateToday)
+      socket.off('order:acked', invalidateToday)
+      socket.off('order:cancelled', invalidateToday)
+      socket.off('order:status', invalidateToday)
+    }
+  }, [restaurantId, getToken, queryClient])
+
+  // Patch a mutated order into every cached query that might be showing it.
+  const patchOrderInCaches = (updated: Order) => {
+    queryClient.setQueriesData<Order[] | undefined>(
+      { queryKey: ['orders-today', restaurantId] },
+      (prev) => prev?.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)),
+    )
+    queryClient.setQueriesData<{ pages: OrderHistoryPage[]; pageParams: unknown[] } | undefined>(
+      { queryKey: ['orders-history', restaurantId] },
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              pages: prev.pages.map((p) => ({
+                ...p,
+                items: p.items.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)),
+              })),
+            }
+          : prev,
+    )
   }
 
   const handleMarkReady = async (orderId: string) => {
@@ -100,7 +132,7 @@ function OrdersSection() {
     setMarkingReady(orderId)
     try {
       const updated = await markOrderReady(orderId, token)
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)))
+      patchOrderInCaches(updated)
     } catch (err) {
       console.error('Failed to mark order ready', err)
       alert('Could not mark order ready. Please try again.')
@@ -115,7 +147,7 @@ function OrdersSection() {
     setMarkingPickedUp(orderId)
     try {
       const updated = await markOrderPickedUp(orderId, token)
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)))
+      patchOrderInCaches(updated)
     } catch (err) {
       console.error('Failed to mark order picked up', err)
       alert('Could not mark order picked up. Please try again.')
@@ -125,271 +157,81 @@ function OrdersSection() {
   }
 
   const handleRefunded = (updated: Order) => {
-    setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)))
+    patchOrderInCaches(updated)
     setRefundTarget(null)
   }
-
   const handleCancelled = (updated: Order) => {
-    setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)))
+    patchOrderInCaches(updated)
     setCancelTarget(null)
   }
-
   const handleItemEdited = (updated: Order) => {
-    setOrders((prev) => prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)))
+    patchOrderInCaches(updated)
     setEditItemTarget(null)
   }
 
-  if (loading) {
+  if (loadingRestaurants) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-[var(--color-muted)]">Loading orders...</p>
+        <p className="text-sm text-[var(--color-muted)]">Loading…</p>
       </div>
     )
   }
 
-  const activeTabLabel = activeTab === 'ALL' ? 'orders' : ORDER_TAB_LABEL[activeTab].toLowerCase()
+  if (!restaurant) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <EmptyState title="No restaurant" description="Set up a restaurant to start receiving orders." />
+      </div>
+    )
+  }
+
+  const renderCard = (order: Order, dimmed?: boolean) => (
+    <OrderCard
+      key={order.id}
+      order={order}
+      dimmed={dimmed}
+      expanded={expanded === order.id}
+      onToggleExpand={() => setExpanded(expanded === order.id ? null : order.id)}
+      busy={
+        markingReady === order.id ? 'markReady' : markingPickedUp === order.id ? 'markPickedUp' : null
+      }
+      onMarkReady={() => handleMarkReady(order.id)}
+      onMarkPickedUp={() => handleMarkPickedUp(order.id)}
+      onCancel={() => setCancelTarget(order)}
+      onRefund={() => setRefundTarget(order)}
+      onEditItem={(item) => setEditItemTarget({ order, item })}
+    />
+  )
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Header */}
       <div className="border-b border-[var(--color-border)] bg-white px-6 py-5">
         <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Orders</h1>
-        <p className="mt-1 text-sm text-[var(--color-muted)]">
-          {orders.length} {orders.length === 1 ? activeTabLabel.replace(/s$/, '') : activeTabLabel}
-        </p>
       </div>
 
-      {/* Status tabs */}
+      {/* Tabs */}
       <div className="flex gap-1 border-b border-[var(--color-border)] bg-white px-6 py-2">
-        {STATUS_TABS.map((tab) => (
+        {(['today', 'history'] as const).map((t) => (
           <button
-            key={tab}
-            onClick={() => handleTabChange(tab)}
+            key={t}
+            onClick={() => setTab(t)}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === tab
+              tab === t
                 ? 'bg-[var(--color-primary)] text-white'
                 : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)]'
             }`}
           >
-            {ORDER_TAB_LABEL[tab]}
+            {t === 'today' ? 'Today' : 'History'}
           </button>
         ))}
       </div>
 
-      {/* Order list */}
-      <div className="flex-1 overflow-y-auto p-6">
-        {orders.length === 0 ? (
-          <EmptyState
-            title="No orders yet"
-            description="When customers place an order, it'll show up here."
-          />
-        ) : (
-          <div className="space-y-3">
-            {orders.map((order) => {
-              const statusLabel = orderStatusLabel(order)
-              return (
-              <div
-                key={order.id}
-                className="rounded-lg border border-[var(--color-border)] bg-white"
-              >
-                {/* Summary row */}
-                <button
-                  onClick={() => setExpanded(expanded === order.id ? null : order.id)}
-                  className="flex w-full items-center gap-4 px-5 py-4 text-left"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-[var(--color-primary)]">
-                        Order {order.orderNumber}
-                      </span>
-                      {statusLabel && (
-                        <StatusPill tone={statusLabel.tone}>{statusLabel.label}</StatusPill>
-                      )}
-                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-                        {ORDER_TYPE_LABEL[order.type] ?? order.type}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-[var(--color-muted)]">
-                      {order.customerName} — {new Date(order.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-                  <span className="text-sm font-semibold text-[var(--color-primary)]">
-                    {formatPrice(order.totalInCents)}
-                  </span>
-                  {order.type === 'PICKUP' && READY_BUTTON_STATUSES.has(order.status) && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (markingReady !== order.id) handleMarkReady(order.id)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          if (markingReady !== order.id) handleMarkReady(order.id)
-                        }
-                      }}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                        markingReady === order.id
-                          ? 'cursor-wait bg-gray-100 text-gray-500'
-                          : 'cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700'
-                      }`}
-                    >
-                      {markingReady === order.id ? 'Marking…' : 'Mark Ready'}
-                    </span>
-                  )}
-                  {order.type === 'PICKUP' && order.status === 'READY' && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (markingPickedUp !== order.id) handleMarkPickedUp(order.id)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          if (markingPickedUp !== order.id) handleMarkPickedUp(order.id)
-                        }
-                      }}
-                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                        markingPickedUp === order.id
-                          ? 'cursor-wait bg-gray-100 text-gray-500'
-                          : 'cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700'
-                      }`}
-                    >
-                      {markingPickedUp === order.id ? 'Closing…' : 'Mark Picked Up'}
-                    </span>
-                  )}
-                  <span className="text-xs text-[var(--color-muted)]">
-                    {expanded === order.id ? '▲' : '▼'}
-                  </span>
-                </button>
-
-                {/* Expanded details */}
-                {expanded === order.id && (
-                  <div className="border-t border-[var(--color-border)] px-5 py-4">
-                    <div className="grid grid-cols-2 gap-4 text-sm">
-                      <div>
-                        <p className="font-medium text-[var(--color-primary)]">Customer</p>
-                        <p className="text-[var(--color-muted)]">{order.customerName}</p>
-                        <p className="text-[var(--color-muted)]">{order.customerPhone}</p>
-                        {order.customerEmail && (
-                          <p className="text-[var(--color-muted)]">{order.customerEmail}</p>
-                        )}
-                      </div>
-                      {order.deliveryAddress && (
-                        <div>
-                          <p className="font-medium text-[var(--color-primary)]">Delivery</p>
-                          <p className="text-[var(--color-muted)]">{order.deliveryAddress}</p>
-                          {order.deliveryNotes && (
-                            <p className="mt-1 text-xs italic text-[var(--color-muted)]">{order.deliveryNotes}</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Items */}
-                    <div className="mt-4">
-                      <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">Items</p>
-                      <div className="space-y-1">
-                        {order.items.map((item) => (
-                          <div key={item.id} className="flex items-start justify-between gap-3 text-sm">
-                            <div className="min-w-0 flex-1">
-                              <span className="text-[var(--color-primary)]">
-                                {item.quantity}x {item.name}
-                              </span>
-                              {item.notes && (
-                                <p className="text-xs italic text-[var(--color-muted)]">{item.notes}</p>
-                              )}
-                            </div>
-                            <span className="text-[var(--color-muted)]">{formatPrice(item.totalInCents)}</span>
-                            {EDITABLE_STATUSES.has(order.status) && (
-                              <button
-                                onClick={() => setEditItemTarget({ order, item })}
-                                className="rounded border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
-                              >
-                                Edit
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Totals */}
-                    <div className="mt-4 space-y-1 border-t border-[var(--color-border)] pt-3 text-sm">
-                      <div className="flex justify-between text-[var(--color-muted)]">
-                        <span>Subtotal</span>
-                        <span>{formatPrice(order.subtotalInCents)}</span>
-                      </div>
-                      <div className="flex justify-between text-[var(--color-muted)]">
-                        <span>Tax</span>
-                        <span>{formatPrice(order.taxInCents)}</span>
-                      </div>
-                      {order.deliveryFeeInCents > 0 && (
-                        <div className="flex justify-between text-[var(--color-muted)]">
-                          <span>Delivery fee</span>
-                          <span>{formatPrice(order.deliveryFeeInCents)}</span>
-                        </div>
-                      )}
-                      {order.tipInCents > 0 && (
-                        <div className="flex justify-between text-[var(--color-muted)]">
-                          <span>Tip</span>
-                          <span>{formatPrice(order.tipInCents)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between font-semibold text-[var(--color-primary)]">
-                        <span>Total</span>
-                        <span>{formatPrice(order.totalInCents)}</span>
-                      </div>
-                      {order.refundedInCents > 0 && (
-                        <div className="flex justify-between text-red-600">
-                          <span>Refunded</span>
-                          <span>–{formatPrice(order.refundedInCents)}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {(refundEligibility(order).canRefund || CANCELLABLE_STATUSES.has(order.status)) && (
-                      <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
-                        <p className="text-xs text-[var(--color-muted)]">
-                          {order.refundedInCents > 0
-                            ? `${formatPrice(order.totalInCents - order.refundedInCents)} remaining`
-                            : refundEligibility(order).canRefund
-                              ? 'Refunds to the customer’s card via Stripe.'
-                              : 'Cancel coordinates with the courier and notifies the customer.'}
-                        </p>
-                        <div className="flex gap-2">
-                          {CANCELLABLE_STATUSES.has(order.status) && (
-                            <button
-                              onClick={() => setCancelTarget(order)}
-                              className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
-                            >
-                              Cancel order
-                            </button>
-                          )}
-                          {refundEligibility(order).canRefund && (
-                            <button
-                              onClick={() => setRefundTarget(order)}
-                              className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
-                            >
-                              {order.refundedInCents > 0 ? 'Refund more' : 'Refund only'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )})}
-          </div>
-        )}
-      </div>
+      {tab === 'today' ? (
+        <TodayPanel restaurantId={restaurant.id} renderCard={renderCard} />
+      ) : (
+        <HistoryPanel restaurantId={restaurant.id} timezone={restaurant.timezone} renderCard={renderCard} />
+      )}
 
       {refundTarget && (
         <RefundModal order={refundTarget} onClose={() => setRefundTarget(null)} onRefunded={handleRefunded} />
@@ -410,6 +252,584 @@ function OrdersSection() {
     </div>
   )
 }
+
+// ─── Today / History panels ───────────────────────────────────────────────
+
+interface PanelProps {
+  restaurantId: string
+  renderCard: (order: Order, dimmed?: boolean) => ReactNode
+}
+
+function TodayPanel({ restaurantId, renderCard }: PanelProps) {
+  const { getToken } = useAuth()
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['orders-today', restaurantId],
+    queryFn: async () => {
+      const token = await getToken()
+      if (!token) throw new Error('Not authenticated')
+      return fetchTodayOrders(restaurantId, token)
+    },
+    refetchInterval: 30_000,
+    staleTime: 0,
+  })
+
+  if (isLoading) return <SkeletonRows />
+  if (isError) {
+    return <RetryState message="Couldn't load today's orders." onRetry={() => refetch()} />
+  }
+
+  const orders = data ?? []
+  if (orders.length === 0) {
+    return (
+      <div className="flex-1 overflow-y-auto p-6">
+        <EmptyState
+          title="No orders yet today"
+          description="They'll appear here the moment one comes in."
+        />
+      </div>
+    )
+  }
+
+  // Backend already returns in the right order (in-flight first, then
+  // terminal-today). Split into two visual sections.
+  const inFlight: Order[] = []
+  const finished: Order[] = []
+  for (const o of orders) {
+    if (isOrderTerminal(o)) finished.push(o)
+    else inFlight.push(o)
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto p-6">
+      <div className="space-y-3">{inFlight.map((o) => renderCard(o))}</div>
+      {finished.length > 0 && (
+        <>
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-[var(--color-border)]" />
+            <span className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+              Earlier today
+            </span>
+            <span className="h-px flex-1 bg-[var(--color-border)]" />
+          </div>
+          <div className="space-y-3">{finished.map((o) => renderCard(o, true))}</div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function HistoryPanel({
+  restaurantId,
+  timezone,
+  renderCard,
+}: PanelProps & { timezone: string }) {
+  const { getToken } = useAuth()
+  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      queryKey: ['orders-history', restaurantId],
+      queryFn: async ({ pageParam }) => {
+        const token = await getToken()
+        if (!token) throw new Error('Not authenticated')
+        return fetchOrderHistory(restaurantId, token, { cursor: pageParam })
+      },
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (last) => last.nextCursor ?? undefined,
+    })
+
+  if (isLoading) return <SkeletonRows />
+  if (isError) {
+    return <RetryState message="Couldn't load order history." onRetry={() => refetch()} />
+  }
+
+  const allOrders = data?.pages.flatMap((p) => p.items) ?? []
+  if (allOrders.length === 0) {
+    return (
+      <div className="flex-1 overflow-y-auto p-6">
+        <EmptyState title="No earlier orders" description="Orders from before today appear here." />
+      </div>
+    )
+  }
+
+  const groups = groupOrdersByDay(allOrders, timezone)
+
+  return (
+    <div className="flex-1 overflow-y-auto p-6">
+      <div className="space-y-6">
+        {groups.map((group) => (
+          <section key={group.dayKey}>
+            <h2 className="mb-3 text-sm font-semibold text-[var(--color-muted)]">{group.dayLabel}</h2>
+            <div className="space-y-3">{group.items.map((o) => renderCard(o))}</div>
+          </section>
+        ))}
+        {hasNextPage && (
+          <div className="flex justify-center pt-2">
+            <button
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+              className="rounded-md border border-[var(--color-border)] px-4 py-1.5 text-sm font-medium text-[var(--color-primary)] transition hover:bg-[var(--color-surface)] disabled:opacity-50"
+            >
+              {isFetchingNextPage ? 'Loading more…' : 'Load more'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface DayGroup {
+  dayKey: string
+  dayLabel: string
+  items: Order[]
+}
+
+// Day-groups are computed in the restaurant's timezone — matches the backend
+// `todayStart` rule, so a 11pm-local order in Vancouver doesn't land in
+// "tomorrow" for an operator looking at the page from somewhere else.
+function groupOrdersByDay(orders: Order[], timezone: string): DayGroup[] {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  const map = new Map<string, Order[]>()
+  for (const o of orders) {
+    const ymd = fmt.format(new Date(o.createdAt))
+    if (!map.has(ymd)) map.set(ymd, [])
+    map.get(ymd)!.push(o)
+  }
+  const sorted = Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]))
+  const today = fmt.format(new Date())
+  const yesterday = fmt.format(new Date(Date.now() - 24 * 60 * 60 * 1000))
+  return sorted.map(([ymd, items]) => ({
+    dayKey: ymd,
+    dayLabel: humanDayLabel(ymd, today, yesterday),
+    items,
+  }))
+}
+
+function humanDayLabel(ymd: string, today: string, yesterday: string): string {
+  if (ymd === today) return 'Today'
+  if (ymd === yesterday) return 'Yesterday'
+  // Parse as noon to dodge timezone slop on the display side. The day group
+  // itself was already computed in restaurant tz; this label is just prose.
+  const date = new Date(`${ymd}T12:00:00`)
+  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+}
+
+function SkeletonRows() {
+  return (
+    <div className="flex-1 overflow-y-auto p-6">
+      <div className="space-y-3" aria-busy="true" aria-live="polite">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-16 animate-pulse rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function RetryState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+      <p className="text-sm text-red-600">{message}</p>
+      <button
+        onClick={onRetry}
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-primary)] transition hover:bg-[var(--color-surface)]"
+      >
+        Retry
+      </button>
+    </div>
+  )
+}
+
+// ─── Order card (shared between tabs) ─────────────────────────────────────
+
+function formatRelativeTime(iso: string, now: number): string {
+  const diffSec = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000))
+  if (diffSec < 60) return 'just now'
+  const diffMin = Math.round(diffSec / 60)
+  if (diffMin < 60) return `${diffMin} min ago`
+  const diffHr = Math.round(diffMin / 60)
+  if (diffHr < 24) return `${diffHr} hr ago`
+  const diffDay = Math.round(diffHr / 24)
+  return `${diffDay} day${diffDay === 1 ? '' : 's'} ago`
+}
+
+function formatItemsSummary(items: OrderItem[]): string {
+  if (items.length === 0) return ''
+  const formatted = items.map((it) =>
+    it.quantity > 1 ? `${it.quantity}× ${it.name}` : it.name,
+  )
+  if (formatted.length <= 3) return formatted.join(', ')
+  return `${formatted.slice(0, 2).join(', ')}, +${formatted.length - 2} more`
+}
+
+function statusDotClass(tone: string | undefined): string {
+  switch (tone) {
+    case 'warning': return 'bg-amber-500'
+    case 'info': return 'bg-sky-500'
+    case 'success': return 'bg-emerald-500'
+    case 'danger': return 'bg-red-500'
+    default: return 'bg-gray-400'
+  }
+}
+
+// Ticks once a minute so "2 min ago" stays accurate without waiting for the
+// next order-list refetch. One interval per card is fine — a busy shift is
+// dozens of cards, not thousands.
+function useNow(intervalMs = 60_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(id)
+  }, [intervalMs])
+  return now
+}
+
+interface OrderCardProps {
+  order: Order
+  expanded: boolean
+  dimmed?: boolean
+  busy: 'markReady' | 'markPickedUp' | null
+  onToggleExpand: () => void
+  onMarkReady: () => void
+  onMarkPickedUp: () => void
+  onCancel: () => void
+  onRefund: () => void
+  onEditItem: (item: OrderItem) => void
+}
+
+function OrderCard({
+  order,
+  expanded,
+  dimmed,
+  busy,
+  onToggleExpand,
+  onMarkReady,
+  onMarkPickedUp,
+  onCancel,
+  onRefund,
+  onEditItem,
+}: OrderCardProps) {
+  const statusLabel = orderStatusLabel(order)
+  const showMarkReady = order.type === 'PICKUP' && READY_BUTTON_STATUSES.has(order.status)
+  const showMarkPickedUp = order.type === 'PICKUP' && order.status === 'READY'
+  const canCancel = CANCELLABLE_STATUSES.has(order.status)
+  const canRefund = refundEligibility(order).canRefund
+  const canEditItems = EDITABLE_STATUSES.has(order.status)
+
+  const now = useNow()
+  const itemsSummary = formatItemsSummary(order.items)
+  const ageMin = (now - new Date(order.createdAt).getTime()) / 60_000
+  const needsAction = READY_BUTTON_STATUSES.has(order.status)
+  // Ambient urgency — only on orders the owner still has to act on.
+  const urgencyClass = !needsAction
+    ? ''
+    : ageMin >= 10
+      ? 'ring-1 ring-amber-300'
+      : ageMin >= 5
+        ? 'ring-1 ring-amber-200'
+        : ''
+
+  return (
+    <div
+      className={`rounded-lg border border-[var(--color-border)] bg-white transition ${dimmed ? 'opacity-60' : ''} ${urgencyClass}`}
+    >
+      {/* Summary row — expand button wraps only the readable content, so Mark
+          Ready / Picked Up stay siblings and don't nest inside a button. */}
+      <div className="flex items-center gap-3 px-5 py-4">
+        <button
+          onClick={onToggleExpand}
+          aria-expanded={expanded}
+          className="flex min-w-0 flex-1 items-start gap-3 text-left"
+        >
+          <span
+            aria-hidden="true"
+            className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${statusDotClass(statusLabel?.tone)}`}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <span className="truncate text-sm font-semibold text-[var(--color-primary)]">
+                {order.customerName}
+              </span>
+              <span className="shrink-0 text-xs text-[var(--color-muted)]">
+                · #{order.orderNumber}
+              </span>
+            </div>
+            {itemsSummary && (
+              <p className="mt-0.5 truncate text-sm text-[var(--color-muted)]">
+                {itemsSummary}
+              </p>
+            )}
+            <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+              {statusLabel?.label && <>{statusLabel.label} · </>}
+              {ORDER_TYPE_LABEL[order.type] ?? order.type}
+              {' · '}
+              {formatRelativeTime(order.createdAt, now)}
+            </p>
+          </div>
+          <span className="shrink-0 text-base font-semibold tabular-nums text-[var(--color-primary)]">
+            {formatPrice(order.totalInCents)}
+          </span>
+        </button>
+        {showMarkReady && (
+          <button
+            onClick={onMarkReady}
+            disabled={busy === 'markReady'}
+            className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              busy === 'markReady'
+                ? 'cursor-wait bg-gray-100 text-gray-500'
+                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+            }`}
+          >
+            {busy === 'markReady' ? 'Marking…' : 'Mark Ready'}
+          </button>
+        )}
+        {showMarkPickedUp && (
+          <button
+            onClick={onMarkPickedUp}
+            disabled={busy === 'markPickedUp'}
+            className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              busy === 'markPickedUp'
+                ? 'cursor-wait bg-gray-100 text-gray-500'
+                : 'bg-emerald-600 text-white hover:bg-emerald-700'
+            }`}
+          >
+            {busy === 'markPickedUp' ? 'Closing…' : 'Mark Picked Up'}
+          </button>
+        )}
+        <button
+          onClick={onToggleExpand}
+          aria-label={expanded ? 'Collapse details' : 'Expand details'}
+          className="shrink-0 self-center text-xs text-[var(--color-muted)]"
+        >
+          {expanded ? '▲' : '▼'}
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="border-t border-[var(--color-border)] px-5 py-4">
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <p className="font-medium text-[var(--color-primary)]">Customer</p>
+              <p className="text-[var(--color-muted)]">{order.customerName}</p>
+              <p className="text-[var(--color-muted)]">{order.customerPhone}</p>
+              {order.customerEmail && (
+                <p className="text-[var(--color-muted)]">{order.customerEmail}</p>
+              )}
+            </div>
+            {order.deliveryAddress && (
+              <div>
+                <p className="font-medium text-[var(--color-primary)]">Delivery</p>
+                <p className="text-[var(--color-muted)]">{order.deliveryAddress}</p>
+                {order.deliveryNotes && (
+                  <p className="mt-1 text-xs italic text-[var(--color-muted)]">{order.deliveryNotes}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">Items</p>
+            <div className="space-y-1">
+              {order.items.map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[var(--color-primary)]">
+                      {item.quantity}x {item.name}
+                    </span>
+                    {item.notes && (
+                      <p className="text-xs italic text-[var(--color-muted)]">{item.notes}</p>
+                    )}
+                  </div>
+                  <span className="text-[var(--color-muted)]">{formatPrice(item.totalInCents)}</span>
+                  {canEditItems && (
+                    <button
+                      onClick={() => onEditItem(item)}
+                      className="rounded border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-1 border-t border-[var(--color-border)] pt-3 text-sm">
+            <div className="flex justify-between text-[var(--color-muted)]">
+              <span>Subtotal</span>
+              <span>{formatPrice(order.subtotalInCents)}</span>
+            </div>
+            <div className="flex justify-between text-[var(--color-muted)]">
+              <span>Tax</span>
+              <span>{formatPrice(order.taxInCents)}</span>
+            </div>
+            {order.deliveryFeeInCents > 0 && (
+              <div className="flex justify-between text-[var(--color-muted)]">
+                <span>Delivery fee</span>
+                <span>{formatPrice(order.deliveryFeeInCents)}</span>
+              </div>
+            )}
+            {order.tipInCents > 0 && (
+              <div className="flex justify-between text-[var(--color-muted)]">
+                <span>Tip</span>
+                <span>{formatPrice(order.tipInCents)}</span>
+              </div>
+            )}
+            <div className="flex justify-between font-semibold text-[var(--color-primary)]">
+              <span>Total</span>
+              <span>{formatPrice(order.totalInCents)}</span>
+            </div>
+            {order.refundedInCents > 0 && (
+              <div className="flex justify-between text-red-600">
+                <span>Refunded</span>
+                <span>–{formatPrice(order.refundedInCents)}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">History</p>
+            <OrderEventTimeline orderId={order.id} enabled={expanded} />
+          </div>
+
+          {(canRefund || canCancel) && (
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
+              <p className="text-xs text-[var(--color-muted)]">
+                {order.refundedInCents > 0
+                  ? `${formatPrice(order.totalInCents - order.refundedInCents)} remaining`
+                  : canRefund
+                    ? 'Refunds to the customer’s card via Stripe.'
+                    : 'Cancel coordinates with the courier and notifies the customer.'}
+              </p>
+              <div className="flex gap-2">
+                {canCancel && (
+                  <button
+                    onClick={onCancel}
+                    className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                  >
+                    Cancel order
+                  </button>
+                )}
+                {canRefund && (
+                  <button
+                    onClick={onRefund}
+                    className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
+                  >
+                    {order.refundedInCents > 0 ? 'Refund more' : 'Refund only'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Event timeline ───────────────────────────────────────────────────────
+
+function OrderEventTimeline({ orderId, enabled }: { orderId: string; enabled: boolean }) {
+  const { getToken } = useAuth()
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['order-events', orderId],
+    queryFn: async () => {
+      const token = await getToken()
+      if (!token) throw new Error('Not authenticated')
+      return fetchOrderEvents(orderId, token)
+    },
+    enabled,
+    staleTime: 0,
+    // Drop the cache as soon as the card collapses — over a 12-hour shift an
+    // operator may expand dozens of orders, and each timeline lingering for
+    // the default 5min adds up. Re-expanding refetches; that's fine.
+    gcTime: 0,
+  })
+
+  if (!enabled) return null
+  if (isLoading) return <p className="text-xs text-[var(--color-muted)]">Loading history…</p>
+  if (isError) return <p className="text-xs text-red-600">Couldn't load history.</p>
+  if (!data?.length) return <p className="text-xs text-[var(--color-muted)]">No history yet.</p>
+
+  return (
+    <ul className="space-y-1">
+      {data.map((event) => (
+        <li key={event.id} className="flex gap-2 text-xs">
+          <span className="w-16 shrink-0 text-[var(--color-muted)] tabular-nums">
+            {new Date(event.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </span>
+          <span className="min-w-0 flex-1 text-[var(--color-primary)]">{describeEvent(event)}</span>
+          {event.actorId && (
+            <span className="shrink-0 text-[var(--color-muted)]" title={event.actorId}>
+              {shortActor(event.actorId)}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function describeEvent(event: OrderEventRow): string {
+  const p = (event.payload ?? {}) as Record<string, unknown>
+  switch (event.type) {
+    case 'MARKED_READY':
+      return 'Marked ready'
+    case 'MARKED_PICKED_UP':
+      return 'Picked up'
+    case 'CANCELLED': {
+      const reason = typeof p.reason === 'string' ? p.reason : null
+      return reason ? `Cancelled — ${reason}` : 'Cancelled'
+    }
+    case 'REFUND_ISSUED': {
+      const amount = typeof p.amountInCents === 'number' ? ` ${formatPrice(p.amountInCents)}` : ''
+      const which = p.fullyRefunded ? 'Refunded' : 'Partial refund'
+      const reason = typeof p.reason === 'string' ? ` — ${p.reason}` : ''
+      return `${which}${amount}${reason}`
+    }
+    case 'ITEM_REMOVED': {
+      const qty = typeof p.quantity === 'number' ? `${p.quantity}× ` : ''
+      const name = typeof p.name === 'string' ? p.name : 'item'
+      const refund =
+        typeof p.refundedInCents === 'number' && p.refundedInCents > 0
+          ? `, refunded ${formatPrice(p.refundedInCents)}`
+          : ''
+      return `Removed ${qty}${name}${refund}`
+    }
+    case 'ITEM_UPDATED': {
+      const name = typeof p.name === 'string' ? p.name : 'item'
+      const before = (p.before ?? {}) as Record<string, unknown>
+      const after = (p.after ?? {}) as Record<string, unknown>
+      const parts: string[] = []
+      if ('quantity' in after && typeof before.quantity === 'number' && typeof after.quantity === 'number') {
+        parts.push(`qty ${before.quantity}→${after.quantity}`)
+      }
+      if ('notes' in after) parts.push('notes updated')
+      const refund =
+        typeof p.refundedInCents === 'number' && p.refundedInCents > 0
+          ? ` (refunded ${formatPrice(p.refundedInCents)})`
+          : ''
+      return `Edited ${name}${parts.length ? `: ${parts.join(', ')}` : ''}${refund}`
+    }
+    default:
+      return event.type.replace(/_/g, ' ').toLowerCase()
+  }
+}
+
+// Operator identity is a Clerk user id; until we wire Clerk profile lookup,
+// just hint at it. Hover for the full id.
+function shortActor(id: string): string {
+  return `…${id.slice(-4)}`
+}
+
+// ─── Refund eligibility + modals ──────────────────────────────────────────
 
 /**
  * Whether an order can be refunded through Stripe, and how much is left.
@@ -451,8 +871,6 @@ function RefundModal({ order, onClose, onRefunded }: RefundModalProps) {
     setError(null)
     try {
       const updated = await refundOrder(order.id, token, {
-        // Omit the amount on a full refund so the server refunds the exact
-        // remaining balance (avoids a rounding mismatch on the cents).
         amountInCents: isFull ? undefined : amountCents,
         reason: reason.trim() || undefined,
       })
@@ -539,8 +957,6 @@ interface CancelModalProps {
 function CancelModal({ order, onClose, onCancelled }: CancelModalProps) {
   const { getToken } = useAuth()
   const { canRefund, maxRefundable } = refundEligibility(order)
-  // Default to a full refund when the order is refundable; otherwise force
-  // 'none' (IN_STORE or not-yet-captured orders have nothing to refund).
   const [refundMode, setRefundMode] = useState<'full' | 'partial' | 'none'>(
     canRefund ? 'full' : 'none',
   )
@@ -691,9 +1107,6 @@ function ItemEditModal({ order, item, onClose, onUpdated }: ItemEditModalProps) 
   const reasonValid = reason.trim().length > 0
   const hasChanges = qtyChanged || notesChanged
 
-  // Quantity reduction refund preview, in cents (subtotal only — backend
-  // also refunds proportional tax; we show subtotal here to keep math simple
-  // and conservative for the operator).
   const reducedBy = Math.max(0, item.quantity - quantity)
   const subtotalRefundPreview = reducedBy * item.unitPriceInCents
   const removeRefundPreview = item.totalInCents
@@ -707,7 +1120,7 @@ function ItemEditModal({ order, item, onClose, onUpdated }: ItemEditModalProps) 
     try {
       const updated = await updateOrderItem(order.id, item.id, token, {
         quantity: qtyChanged ? quantity : undefined,
-        notes: notesChanged ? (notes.trim() || null) : undefined,
+        notes: notesChanged ? notes.trim() || null : undefined,
         reason: reason.trim(),
       })
       onUpdated(updated)
@@ -743,9 +1156,7 @@ function ItemEditModal({ order, item, onClose, onUpdated }: ItemEditModalProps) 
         className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="font-serif text-lg font-bold text-[var(--color-primary)]">
-          Edit {item.name}
-        </h2>
+        <h2 className="font-serif text-lg font-bold text-[var(--color-primary)]">Edit {item.name}</h2>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
           Order {order.orderNumber} · current line {formatPrice(item.totalInCents)}
         </p>

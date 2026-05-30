@@ -845,6 +845,62 @@ export async function removeOrderItem(
   return res.json()
 }
 
+/**
+ * Live operator queue: in-flight orders (any date) plus terminal orders
+ * from today (restaurant-local). Bounded by a single day's volume.
+ */
+export async function fetchTodayOrders(restaurantId: string, token: string): Promise<Order[]> {
+  const res = await fetch(`${API_URL}/v1/restaurants/${restaurantId}/orders/today`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch today\'s orders')
+  return res.json()
+}
+
+export interface OrderHistoryPage {
+  items: Order[]
+  nextCursor: string | null
+}
+
+/** Prior-day terminal orders, cursor-paginated. */
+export async function fetchOrderHistory(
+  restaurantId: string,
+  token: string,
+  opts: { cursor?: string; limit?: number; from?: string; to?: string } = {},
+): Promise<OrderHistoryPage> {
+  const qs = new URLSearchParams()
+  if (opts.cursor) qs.set('cursor', opts.cursor)
+  if (opts.limit) qs.set('limit', String(opts.limit))
+  if (opts.from) qs.set('from', opts.from)
+  if (opts.to) qs.set('to', opts.to)
+  const query = qs.toString()
+  const res = await fetch(
+    `${API_URL}/v1/restaurants/${restaurantId}/orders/history${query ? `?${query}` : ''}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok) throw new Error('Failed to fetch order history')
+  return res.json()
+}
+
+export interface OrderEventRow {
+  id: string
+  orderId: string
+  type: string
+  payload: Record<string, unknown>
+  actorId: string | null
+  actorRole: string | null
+  createdAt: string
+}
+
+/** Chronological audit timeline for an order. */
+export async function fetchOrderEvents(orderId: string, token: string): Promise<OrderEventRow[]> {
+  const res = await fetch(`${API_URL}/v1/orders/${orderId}/events`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to fetch order events')
+  return res.json()
+}
+
 /** Reduce quantity and/or modify notes on a line item. */
 export async function updateOrderItem(
   orderId: string,
