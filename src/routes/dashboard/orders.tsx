@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '@clerk/react'
 import {
   cancelOrder,
@@ -18,10 +18,12 @@ import {
   type OrderEventRow,
   type OrderHistoryPage,
   type OrderItem,
+  type Restaurant,
 } from '#/lib/api'
 import { EmptyState } from '#/components/ui/EmptyState'
 import { ORDER_STATUS } from '#/lib/status-labels'
 import { getSocket } from '#/lib/socket'
+import { printReceipt } from '#/lib/print-receipt'
 
 const READY_BUTTON_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING'])
 const CANCELLABLE_STATUSES = new Set(['PENDING', 'CONFIRMED', 'PREPARING', 'READY'])
@@ -189,6 +191,7 @@ function OrdersSection() {
     <OrderCard
       key={order.id}
       order={order}
+      restaurant={restaurant}
       dimmed={dimmed}
       expanded={expanded === order.id}
       onToggleExpand={() => setExpanded(expanded === order.id ? null : order.id)}
@@ -228,7 +231,7 @@ function OrdersSection() {
       </div>
 
       {tab === 'today' ? (
-        <TodayPanel restaurantId={restaurant.id} renderCard={renderCard} />
+        <TodayPanel restaurant={restaurant} renderCard={renderCard} />
       ) : (
         <HistoryPanel restaurantId={restaurant.id} timezone={restaurant.timezone} renderCard={renderCard} />
       )}
@@ -260,18 +263,20 @@ interface PanelProps {
   renderCard: (order: Order, dimmed?: boolean) => ReactNode
 }
 
-function TodayPanel({ restaurantId, renderCard }: PanelProps) {
+function TodayPanel({ restaurant, renderCard }: { restaurant: Restaurant; renderCard: PanelProps['renderCard'] }) {
   const { getToken } = useAuth()
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['orders-today', restaurantId],
+    queryKey: ['orders-today', restaurant.id],
     queryFn: async () => {
       const token = await getToken()
       if (!token) throw new Error('Not authenticated')
-      return fetchTodayOrders(restaurantId, token)
+      return fetchTodayOrders(restaurant.id, token)
     },
     refetchInterval: 30_000,
     staleTime: 0,
   })
+
+  useAutoPrint(data, restaurant)
 
   if (isLoading) return <SkeletonRows />
   if (isError) {
@@ -279,16 +284,6 @@ function TodayPanel({ restaurantId, renderCard }: PanelProps) {
   }
 
   const orders = data ?? []
-  if (orders.length === 0) {
-    return (
-      <div className="flex-1 overflow-y-auto p-6">
-        <EmptyState
-          title="No orders yet today"
-          description="They'll appear here the moment one comes in."
-        />
-      </div>
-    )
-  }
 
   // Backend already returns in the right order (in-flight first, then
   // terminal-today). Split into two visual sections.
@@ -300,21 +295,111 @@ function TodayPanel({ restaurantId, renderCard }: PanelProps) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="space-y-3">{inFlight.map((o) => renderCard(o))}</div>
-      {finished.length > 0 && (
-        <>
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-[var(--color-border)]" />
-            <span className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
-              Earlier today
-            </span>
-            <span className="h-px flex-1 bg-[var(--color-border)]" />
-          </div>
-          <div className="space-y-3">{finished.map((o) => renderCard(o, true))}</div>
-        </>
-      )}
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex items-center justify-end border-b border-[var(--color-border)] bg-white px-6 py-2">
+        <AutoPrintToggle />
+      </div>
+      <div className="flex-1 overflow-y-auto p-6">
+        {orders.length === 0 ? (
+          <EmptyState
+            title="No orders yet today"
+            description="They'll appear here the moment one comes in."
+          />
+        ) : (
+          <>
+            <div className="space-y-3">{inFlight.map((o) => renderCard(o))}</div>
+            {finished.length > 0 && (
+              <>
+                <div className="my-5 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-[var(--color-border)]" />
+                  <span className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+                    Earlier today
+                  </span>
+                  <span className="h-px flex-1 bg-[var(--color-border)]" />
+                </div>
+                <div className="space-y-3">{finished.map((o) => renderCard(o, true))}</div>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
+  )
+}
+
+const AUTO_PRINT_KEY = 'rytable:autoPrintReceipts'
+
+function readAutoPrint(): boolean {
+  try {
+    return localStorage.getItem(AUTO_PRINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Auto-print each new order once as it lands in today's queue. Driven off the
+ * same query the socket already invalidates — no separate event wiring.
+ *
+ * Two guards keep it from surprising the operator: every order id is recorded
+ * as "seen" the first time it appears regardless of the toggle, and the very
+ * first load is never printed. So flipping auto-print on never dumps the
+ * existing backlog — only orders that arrive *after* it's on get printed.
+ */
+function useAutoPrint(orders: Order[] | undefined, restaurant: Restaurant) {
+  const seenRef = useRef<Set<string>>(new Set())
+  const primedRef = useRef(false)
+
+  useEffect(() => {
+    if (!orders) return
+    const firstLoad = !primedRef.current
+    primedRef.current = true
+    const autoPrint = readAutoPrint()
+    for (const order of orders) {
+      if (seenRef.current.has(order.id)) continue
+      seenRef.current.add(order.id)
+      if (!firstLoad && autoPrint) printReceipt(order, restaurant)
+    }
+  }, [orders, restaurant])
+}
+
+function AutoPrintToggle() {
+  const [on, setOn] = useState(readAutoPrint)
+
+  const toggle = () => {
+    setOn((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(AUTO_PRINT_KEY, next ? '1' : '0')
+      } catch {
+        /* private mode — toggle still works for this session */
+      }
+      return next
+    })
+  }
+
+  return (
+    <button
+      onClick={toggle}
+      role="switch"
+      aria-checked={on}
+      className="flex items-center gap-2 text-xs font-medium text-[var(--color-muted)]"
+      title="Print a receipt automatically when a new order arrives"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-block h-4 w-7 rounded-full transition ${
+          on ? 'bg-emerald-500' : 'bg-gray-300'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${
+            on ? 'left-3.5' : 'left-0.5'
+          }`}
+        />
+      </span>
+      Auto-print new orders
+    </button>
   )
 }
 
@@ -493,6 +578,7 @@ function useNow(intervalMs = 60_000): number {
 
 interface OrderCardProps {
   order: Order
+  restaurant: Restaurant
   expanded: boolean
   dimmed?: boolean
   busy: 'markReady' | 'markPickedUp' | null
@@ -506,6 +592,7 @@ interface OrderCardProps {
 
 function OrderCard({
   order,
+  restaurant,
   expanded,
   dimmed,
   busy,
@@ -615,6 +702,14 @@ function OrderCard({
             {busy === 'markPickedUp' ? 'Closing…' : 'Mark Picked Up'}
           </button>
         )}
+        <button
+          onClick={() => printReceipt(order, restaurant)}
+          aria-label={`Print receipt for order ${order.orderNumber}`}
+          title="Print receipt"
+          className="shrink-0 rounded-md border border-[var(--color-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
+        >
+          Print
+        </button>
         <button
           onClick={onToggleExpand}
           aria-label={expanded ? 'Collapse details' : 'Expand details'}
