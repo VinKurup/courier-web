@@ -353,6 +353,15 @@ export interface Order {
   cancelledBy?: string
   courierExternalId?: string
   items: OrderItem[]
+  couponUsages?: CouponUsageSummary[]
+}
+
+export interface CouponUsageSummary {
+  amountInCents: number
+  coupon?: {
+    code: string
+    description?: string | null
+  }
 }
 
 // ─── Authenticated API Calls ───────────────────────────────────────────────

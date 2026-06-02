@@ -560,6 +560,18 @@ function OrderCard({
               <span className="shrink-0 text-xs text-[var(--color-muted)]">
                 · #{order.orderNumber}
               </span>
+              {order.discountInCents > 0 && (
+                <span
+                  title={
+                    order.couponUsages?.[0]?.coupon?.code
+                      ? `Offer applied: ${order.couponUsages[0].coupon.code}`
+                      : 'Discount applied'
+                  }
+                  className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-800"
+                >
+                  {order.couponUsages?.[0]?.coupon?.code ?? 'Offer'}
+                </span>
+              )}
             </div>
             {itemsSummary && (
               <p className="mt-0.5 truncate text-sm text-[var(--color-muted)]">
@@ -680,6 +692,19 @@ function OrderCard({
               <div className="flex justify-between text-[var(--color-muted)]">
                 <span>Tip</span>
                 <span>{formatPrice(order.tipInCents)}</span>
+              </div>
+            )}
+            {order.discountInCents > 0 && (
+              <div className="flex justify-between text-green-700">
+                <span>
+                  Discount
+                  {order.couponUsages?.[0]?.coupon?.code && (
+                    <span className="ml-1.5 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-green-800">
+                      {order.couponUsages[0].coupon.code}
+                    </span>
+                  )}
+                </span>
+                <span>–{formatPrice(order.discountInCents)}</span>
               </div>
             )}
             <div className="flex justify-between font-semibold text-[var(--color-primary)]">
