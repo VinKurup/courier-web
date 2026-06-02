@@ -344,8 +344,17 @@ function SortableCategory({
   )
 }
 
+function modifierGroupRule(group: MenuCategory['items'][number]['item']['modifierGroups'][number]['group']): string {
+  const { minSelections, maxSelections } = group
+  if (maxSelections <= 1) return minSelections >= 1 ? 'Choose 1' : 'Optional · pick 1'
+  if (minSelections >= 1) return `Choose ${minSelections}–${maxSelections}`
+  return `Optional · up to ${maxSelections}`
+}
+
 function SortableItem({ item, onToggleStock }: { item: MenuCategory['items'][number]['item']; onToggleStock?: (itemId: string, currentStatus: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
+  const [expanded, setExpanded] = useState(false)
+  const hasDetail = Boolean(item.description) || item.modifierGroups.length > 0
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -353,66 +362,131 @@ function SortableItem({ item, onToggleStock }: { item: MenuCategory['items'][num
   }
 
   return (
-    <div ref={setNodeRef} style={style} className="flex items-center gap-3 px-4 py-3 bg-white">
-      <DragHandle listeners={listeners} attributes={attributes} />
+    <div ref={setNodeRef} style={style} className="bg-white">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <DragHandle listeners={listeners} attributes={attributes} />
 
-      {item.imageUrl ? (
-        <img src={item.imageUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" />
-      ) : (
-        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--color-surface)] text-lg text-gray-300">
-          🍽
-        </div>
-      )}
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-[var(--color-primary)]">{item.name}</span>
-          {item.status === 'ARCHIVED' && (
-            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-500">Archived</span>
-          )}
-        </div>
-        {item.description && (
-          <p className="mt-0.5 truncate text-sm text-[var(--color-muted)]">{item.description}</p>
-        )}
-        {item.tags.length > 0 && (
-          <div className="mt-1 flex gap-1">
-            {item.tags.map((tag) => (
-              <span key={tag} className="rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-xs text-[var(--color-muted)]">
-                {tag}
-              </span>
-            ))}
+        {item.imageUrl ? (
+          <img src={item.imageUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" />
+        ) : (
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--color-surface)] text-lg text-gray-300">
+            🍽
           </div>
         )}
-      </div>
 
-      <div className="text-right">
-        <span className="font-semibold text-[var(--color-primary)]">{formatPrice(item.priceInCents)}</span>
-        {item.compareAtPriceInCents && (
-          <span className="ml-1.5 text-sm text-[var(--color-muted)] line-through">
-            {formatPrice(item.compareAtPriceInCents)}
+        <div
+          className={`min-w-0 flex-1 ${hasDetail ? 'cursor-pointer' : ''}`}
+          onClick={hasDetail ? () => setExpanded((e) => !e) : undefined}
+        >
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-[var(--color-primary)]">{item.name}</span>
+            {item.status === 'ARCHIVED' && (
+              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-500">Archived</span>
+            )}
+          </div>
+          {item.description && (
+            <p className={`mt-0.5 text-sm text-[var(--color-muted)] ${expanded ? 'whitespace-pre-wrap' : 'truncate'}`}>
+              {item.description}
+            </p>
+          )}
+          {item.tags.length > 0 && (
+            <div className="mt-1 flex gap-1">
+              {item.tags.map((tag) => (
+                <span key={tag} className="rounded bg-[var(--color-surface)] px-1.5 py-0.5 text-xs text-[var(--color-muted)]">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="text-right">
+          <span className="font-semibold text-[var(--color-primary)]">{formatPrice(item.priceInCents)}</span>
+          {item.compareAtPriceInCents && (
+            <span className="ml-1.5 text-sm text-[var(--color-muted)] line-through">
+              {formatPrice(item.compareAtPriceInCents)}
+            </span>
+          )}
+        </div>
+
+        {item.modifierGroups.length > 0 && (
+          <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-600">
+            {item.modifierGroups.length} modifier{item.modifierGroups.length > 1 ? 's' : ''}
           </span>
+        )}
+
+        {onToggleStock && item.status !== 'ARCHIVED' && (
+          <button
+            type="button"
+            onClick={() => onToggleStock(item.id, item.status)}
+            title={item.status === 'OUT_OF_STOCK' ? 'Mark as in stock' : 'Mark as out of stock'}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium transition ${
+              item.status === 'OUT_OF_STOCK'
+                ? 'bg-red-100 text-red-600 hover:bg-red-200'
+                : 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200'
+            }`}
+          >
+            {item.status === 'OUT_OF_STOCK' ? 'Out' : 'In stock'}
+          </button>
+        )}
+
+        {hasDetail && (
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Collapse item details' : 'Expand item details'}
+            className="shrink-0 rounded p-1 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)]"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+            >
+              <path d="M6 8l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         )}
       </div>
 
-      {item.modifierGroups.length > 0 && (
-        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-600">
-          {item.modifierGroups.length} modifier{item.modifierGroups.length > 1 ? 's' : ''}
-        </span>
-      )}
-
-      {onToggleStock && item.status !== 'ARCHIVED' && (
-        <button
-          type="button"
-          onClick={() => onToggleStock(item.id, item.status)}
-          title={item.status === 'OUT_OF_STOCK' ? 'Mark as in stock' : 'Mark as out of stock'}
-          className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium transition ${
-            item.status === 'OUT_OF_STOCK'
-              ? 'bg-red-100 text-red-600 hover:bg-red-200'
-              : 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200'
-          }`}
-        >
-          {item.status === 'OUT_OF_STOCK' ? 'Out' : 'In stock'}
-        </button>
+      {expanded && hasDetail && (
+        <div className="space-y-3 border-t border-[var(--color-border)] bg-[var(--color-surface)]/40 px-4 py-3 pl-[4.75rem]">
+          {item.modifierGroups.length === 0 ? (
+            <p className="text-sm text-[var(--color-muted)]">No modifier options on this item.</p>
+          ) : (
+            item.modifierGroups.map(({ group }) => (
+              <div key={group.id}>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-[var(--color-primary)]">{group.name}</span>
+                  <span className="text-xs text-[var(--color-muted)]">{modifierGroupRule(group)}</span>
+                </div>
+                <ul className="mt-1 space-y-0.5">
+                  {group.modifiers.map((mod) => (
+                    <li key={mod.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className={mod.isAvailable ? 'text-[var(--color-primary)]' : 'text-[var(--color-muted)] line-through'}>
+                        {mod.name}
+                        {mod.isDefault && (
+                          <span className="ml-1.5 rounded bg-[var(--color-surface)] px-1 py-0.5 text-xs text-[var(--color-muted)]">default</span>
+                        )}
+                        {!mod.isAvailable && (
+                          <span className="ml-1.5 rounded bg-red-50 px-1 py-0.5 text-xs text-red-500 no-underline">unavailable</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[var(--color-muted)]">
+                        {mod.priceInCents > 0 ? `+${formatPrice(mod.priceInCents)}` : '—'}
+                      </span>
+                    </li>
+                  ))}
+                  {group.modifiers.length === 0 && (
+                    <li className="text-sm text-[var(--color-muted)]">No options in this group.</li>
+                  )}
+                </ul>
+              </div>
+            ))
+          )}
+        </div>
       )}
     </div>
   )
