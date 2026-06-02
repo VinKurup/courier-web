@@ -6,9 +6,10 @@ import {
   fetchCoupons,
   toggleCoupon,
   deleteCoupon,
+  seedCouponDraft,
   formatPrice,
 } from "#/lib/api";
-import type { Coupon } from "#/lib/api";
+import type { Coupon, CouponDraft } from "#/lib/api";
 import { AgentChat } from "#/components/dashboard/AgentChat";
 import { PromoComposer } from "#/components/dashboard/PromoComposer";
 import { RequiresAdmin } from "#/components/RequiresAdmin";
@@ -32,6 +33,7 @@ const PROMO_PROMPTS = [
 function PromosSection() {
   const queryClient = useQueryClient();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [seedDraft, setSeedDraft] = useState<CouponDraft | null>(null);
 
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["coupons"] });
@@ -58,9 +60,13 @@ function PromosSection() {
           </button>
         </div>
 
-        <PromoComposer onActivated={handleDataChange} />
+        <PromoComposer
+          onActivated={handleDataChange}
+          seedDraft={seedDraft}
+          onSeedConsumed={() => setSeedDraft(null)}
+        />
 
-        <ExistingPromos />
+        <ExistingPromos onEdit={setSeedDraft} />
       </div>
 
       {advancedOpen && (
@@ -83,7 +89,7 @@ function statusOf(coupon: Coupon, now: number): PromoStatus {
   return "live";
 }
 
-function ExistingPromos() {
+function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
   const { getToken } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PromoTab>("active");
@@ -114,6 +120,15 @@ function ExistingPromos() {
       return deleteCoupon(id, token);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["coupons"] }),
+  });
+
+  const editMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return seedCouponDraft(id, token);
+    },
+    onSuccess: (draft) => onEdit(draft),
   });
 
   const now = Date.now();
@@ -173,6 +188,7 @@ function ExistingPromos() {
               key={c.id}
               coupon={c}
               status={status}
+              onEdit={() => editMutation.mutate(c.id)}
               onToggle={() => toggleMutation.mutate(c.id)}
               onDelete={() => {
                 if (
@@ -181,7 +197,11 @@ function ExistingPromos() {
                   deleteMutation.mutate(c.id);
                 }
               }}
-              isMutating={toggleMutation.isPending || deleteMutation.isPending}
+              isMutating={
+                toggleMutation.isPending ||
+                deleteMutation.isPending ||
+                editMutation.isPending
+              }
             />
           ))}
         </ul>
@@ -243,12 +263,14 @@ function AdvancedAgentDrawer({
 function CouponRow({
   coupon,
   status,
+  onEdit,
   onToggle,
   onDelete,
   isMutating,
 }: {
   coupon: Coupon;
   status: PromoStatus;
+  onEdit: () => void;
   onToggle: () => void;
   onDelete: () => void;
   isMutating: boolean;
@@ -287,14 +309,24 @@ function CouponRow({
             disabled={isMutating}
             label={coupon.isActive ? "Deactivate promo" : "Activate promo"}
           />
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={isMutating}
-            className="text-xs text-red-600 hover:underline disabled:opacity-50"
-          >
-            Delete
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={isMutating}
+              className="text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)] hover:underline disabled:opacity-50"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={isMutating}
+              className="text-xs text-red-600 hover:underline disabled:opacity-50"
+            >
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </li>

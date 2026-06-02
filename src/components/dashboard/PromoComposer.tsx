@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { usePromoComposer } from "#/hooks/use-promo-composer";
+import type { CouponDraft } from "#/lib/api";
 import { PromoCard } from "./PromoCard";
 
 const PLACEHOLDER_EXAMPLES = [
@@ -12,6 +13,14 @@ const PLACEHOLDER_EXAMPLES = [
 
 interface Props {
   onActivated?: () => void;
+  /**
+   * A draft snapshotted from an existing promo (via the "Edit" affordance on a
+   * promo row). When set, the composer loads it as the current draft so the
+   * operator can Update it as-is or Tweak to describe a change. Call
+   * onSeedConsumed once loaded so the parent can clear it.
+   */
+  seedDraft?: CouponDraft | null;
+  onSeedConsumed?: () => void;
 }
 
 /**
@@ -25,12 +34,14 @@ interface Props {
  * Server-computed riskFlags surface as chips on the card; the LLM cannot
  * suppress them.
  */
-export function PromoComposer({ onActivated }: Props) {
+export function PromoComposer({ onActivated, seedDraft, onSeedConsumed }: Props) {
   const composer = usePromoComposer({ onActivated });
   const [input, setInput] = useState("");
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const [tweaking, setTweaking] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const loadDraft = composer.loadDraft;
 
   useEffect(() => {
     if (composer.draft || composer.isComposing || composer.error) return;
@@ -39,6 +50,19 @@ export function PromoComposer({ onActivated }: Props) {
     }, 4000);
     return () => clearInterval(id);
   }, [composer.draft, composer.isComposing, composer.error]);
+
+  // An existing promo was sent in for editing — load it as the current draft
+  // and bring the composer into view (it sits above the promo list).
+  useEffect(() => {
+    if (!seedDraft) return;
+    loadDraft(seedDraft);
+    setInput("");
+    setTweaking(false);
+    onSeedConsumed?.();
+    containerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [seedDraft, loadDraft, onSeedConsumed]);
+
+  const isEditing = composer.draft?.updateOfCouponId != null;
 
   const handleSubmit = () => {
     const text = input.trim();
@@ -74,7 +98,10 @@ export function PromoComposer({ onActivated }: Props) {
 
   // Three states: idle/composing (show input + loading), draft (show card), error (show inline + retry)
   return (
-    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
+    <div
+      ref={containerRef}
+      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
+    >
       {/* Header */}
       <div className="mb-3 flex items-center justify-between">
         <div>
@@ -82,12 +109,16 @@ export function PromoComposer({ onActivated }: Props) {
             {composer.draft
               ? tweaking
                 ? "Tweaking your promo"
-                : "Your promo is ready"
+                : isEditing
+                  ? `Editing ${composer.draft.code}`
+                  : "Your promo is ready"
               : "Compose a promo"}
           </h2>
           <p className="text-xs text-[var(--color-muted)]">
             {composer.draft
-              ? "Review the details below and click Activate to publish."
+              ? isEditing && !tweaking
+                ? "Update it as-is, or click Tweak to describe a change."
+                : "Review the details below and click Activate to publish."
               : "Type what you want. The promo card appears below."}
           </p>
         </div>

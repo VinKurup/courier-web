@@ -1519,6 +1519,23 @@ export async function deleteCoupon(id: string, token: string): Promise<Coupon> {
   return res.json()
 }
 
+/**
+ * Snapshot an existing coupon into an editable draft (server sets
+ * updateOfCouponId). Feed the returned draft to the composer as the current
+ * draft; the operator then describes a change and confirms an in-place update.
+ */
+export async function seedCouponDraft(couponId: string, token: string): Promise<CouponDraft> {
+  const res = await fetch(`${API_URL}/v1/coupons/${couponId}/draft`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to load coupon for editing')
+    throw new Error(body || 'Failed to load coupon for editing')
+  }
+  return res.json()
+}
+
 export async function confirmCouponDraft(draftId: string, token: string): Promise<Coupon> {
   const res = await fetch(`${API_URL}/v1/coupons/confirm`, {
     method: 'POST',

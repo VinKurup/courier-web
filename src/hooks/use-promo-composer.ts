@@ -61,6 +61,21 @@ export function usePromoComposer(opts?: { onActivated?: () => void }) {
 
   const submit = useCallback((prompt: string) => compose(prompt), [compose])
 
+  /**
+   * Load a pre-built draft into the composer without an LLM call. Used when the
+   * operator clicks "Edit" on an existing promo: the server snapshots it into a
+   * draft (with updateOfCouponId), and we drop straight to the confirm card so
+   * they can Update as-is or Tweak to describe a change.
+   */
+  const loadDraft = useCallback((seeded: CouponDraft) => {
+    setDraft(seeded)
+    setState('pending')
+    setError(null)
+    setConfirmError(null)
+    setLastPrompt('')
+    setIsComposing(false)
+  }, [])
+
   const tweak = useCallback(
     (prompt: string) => {
       if (!draft) return compose(prompt)
@@ -105,6 +120,7 @@ export function usePromoComposer(opts?: { onActivated?: () => void }) {
     isComposing,
     lastPrompt,
     submit,
+    loadDraft,
     tweak,
     confirm,
     cancel,
