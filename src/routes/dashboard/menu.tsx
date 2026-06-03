@@ -4,7 +4,9 @@ import { useCallback, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import { fetchMyRestaurants, fetchMenu, formatPrice, updateMenuItemStatus, reorderCategories, reorderCategoryItems } from '#/lib/api'
 import type { MenuCategory } from '#/lib/api'
-import { AgentChat } from '#/components/dashboard/AgentChat'
+import { CommandBar } from '#/components/dashboard/CommandBar'
+import { useMenuChangeSet } from '#/hooks/use-menu-change-set'
+import { applyChangeSetOverlay, type MenuOverlay, type PendingCreate, type PendingEdit } from '#/lib/menu-overlay'
 import { RequiresAdmin } from '#/components/RequiresAdmin'
 import { EmptyState } from '#/components/ui/EmptyState'
 import {
@@ -76,6 +78,9 @@ function MenuSection() {
     enabled: !!restaurant,
   })
 
+  const { changeSet } = useMenuChangeSet(restaurant?.id)
+  const overlay = applyChangeSetOverlay(categories ?? [], changeSet)
+
   const handleDataChange = useCallback(() => {
     if (restaurant) {
       queryClient.invalidateQueries({ queryKey: ['menu', restaurant.id] })
@@ -132,44 +137,36 @@ function MenuSection() {
   }
 
   return (
-    <div className="flex flex-1 overflow-hidden">
-      {/* Main content: state panel */}
-      <div className="flex-1 overflow-y-auto bg-white p-6">
+    <div className="relative flex flex-1 overflow-hidden">
+      <div className="flex-1 overflow-y-auto bg-white p-6 pb-28">
         <div className="mb-6">
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            Categories, items, and what's in stock. Ask the assistant on the right to add or update items.
+            Categories, items, and what's in stock. Use the bar below to add or update items.
           </p>
         </div>
         <MenuStatePanel
           categories={categories ?? []}
+          overlay={overlay}
           onToggleStock={handleToggleStock}
           onReorderCategories={handleReorderCategories}
           onReorderItems={handleReorderItems}
         />
       </div>
-
-      {/* Agent chat: narrow right panel */}
-      <div className="w-96 shrink-0">
-        <AgentChat
-          agentType="menu"
-          context={`Restaurant ID: ${restaurant.id}\n\n${MENU_CONTEXT}`}
-          onDataChange={handleDataChange}
-          suggestedPrompts={(categories ?? []).length === 0 ? EMPTY_MENU_PROMPTS : POPULATED_MENU_PROMPTS}
-        />
-      </div>
+      <CommandBar restaurantId={restaurant.id} context={`Restaurant ID: ${restaurant.id}\n\n${MENU_CONTEXT}`} />
     </div>
   )
 }
 
 interface MenuStatePanelProps {
   categories: MenuCategory[]
+  overlay: MenuOverlay
   onToggleStock?: (itemId: string, currentStatus: string) => void
   onReorderCategories?: (categoryIds: string[]) => void
   onReorderItems?: (categoryId: string, itemIds: string[]) => void
 }
 
-function MenuStatePanel({ categories, onToggleStock, onReorderCategories, onReorderItems }: MenuStatePanelProps) {
+function MenuStatePanel({ categories, overlay, onToggleStock, onReorderCategories, onReorderItems }: MenuStatePanelProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   const sensors = useSensors(
@@ -179,10 +176,25 @@ function MenuStatePanel({ categories, onToggleStock, onReorderCategories, onReor
 
   if (categories.length === 0) {
     return (
-      <EmptyState
-        title="Your menu starts here"
-        description="Ask the assistant on the right to build your first category and add items."
-      />
+      <div className="space-y-4">
+        {overlay.uncategorizedPending.length > 0 && (
+          <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
+            <p className="mb-2 text-xs font-medium text-amber-800">Pending — confirm in the bar below</p>
+            <ul className="space-y-1.5">
+              {overlay.uncategorizedPending.map((p) => (
+                <li key={p.opId} className="flex items-center justify-between rounded-md border border-dashed border-amber-300 bg-white px-3 py-2 text-sm">
+                  <span className="text-[var(--color-primary)]">{p.name}</span>
+                  <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <EmptyState
+          title="Your menu starts here"
+          description="Use the bar below to build your first category and add items."
+        />
+      </div>
     )
   }
 
@@ -215,6 +227,21 @@ function MenuStatePanel({ categories, onToggleStock, onReorderCategories, onReor
         </div>
       </div>
 
+      {/* Uncategorized pending items */}
+      {overlay.uncategorizedPending.length > 0 && (
+        <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
+          <p className="mb-2 text-xs font-medium text-amber-800">Pending — confirm in the bar below</p>
+          <ul className="space-y-1.5">
+            {overlay.uncategorizedPending.map((p) => (
+              <li key={p.opId} className="flex items-center justify-between rounded-md border border-dashed border-amber-300 bg-white px-3 py-2 text-sm">
+                <span className="text-[var(--color-primary)]">{p.name}</span>
+                <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Sortable categories */}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleCategoryDragEnd}>
         <SortableContext items={categories.map((c) => c.id)} strategy={verticalListSortingStrategy}>
@@ -227,6 +254,8 @@ function MenuStatePanel({ categories, onToggleStock, onReorderCategories, onReor
               onToggleStock={onToggleStock}
               onReorderItems={onReorderItems}
               sensors={sensors}
+              pendingCreates={overlay.categories.find((c) => c.category.id === cat.id)?.pendingCreates ?? []}
+              edits={overlay.edits}
             />
           ))}
         </SortableContext>
@@ -262,6 +291,8 @@ function SortableCategory({
   onToggleStock,
   onReorderItems,
   sensors,
+  pendingCreates,
+  edits,
 }: {
   category: MenuCategory
   isCollapsed: boolean
@@ -269,6 +300,8 @@ function SortableCategory({
   onToggleStock?: (itemId: string, currentStatus: string) => void
   onReorderItems?: (categoryId: string, itemIds: string[]) => void
   sensors: ReturnType<typeof useSensors>
+  pendingCreates: PendingCreate[]
+  edits: Record<string, PendingEdit>
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cat.id })
   const style = {
@@ -322,8 +355,21 @@ function SortableCategory({
       {!isCollapsed && (
         <>
           {cat.items.length === 0 ? (
-            <div className="border-t border-[var(--color-border)] px-4 py-6 text-center text-sm text-[var(--color-muted)]">
-              No items in this category
+            <div className="border-t border-[var(--color-border)]">
+              {pendingCreates.length === 0 && (
+                <div className="px-4 py-6 text-center text-sm text-[var(--color-muted)]">
+                  No items in this category
+                </div>
+              )}
+              {pendingCreates.map((p) => (
+                <div key={p.opId} className="flex items-center justify-between border-b border-dashed border-amber-300 bg-amber-50/50 px-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-[var(--color-primary)]">
+                    <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Pending</span>
+                    {p.name}
+                  </span>
+                  <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="border-t border-[var(--color-border)]">
@@ -331,11 +377,20 @@ function SortableCategory({
                 <SortableContext items={cat.items.map((i) => i.item.id)} strategy={verticalListSortingStrategy}>
                   <div className="divide-y divide-[var(--color-border)]">
                     {cat.items.map(({ item }) => (
-                      <SortableItem key={item.id} item={item} onToggleStock={onToggleStock} />
+                      <SortableItem key={item.id} item={item} onToggleStock={onToggleStock} edit={edits[item.id]} />
                     ))}
                   </div>
                 </SortableContext>
               </DndContext>
+              {pendingCreates.map((p) => (
+                <div key={p.opId} className="flex items-center justify-between border-t border-dashed border-amber-300 bg-amber-50/50 px-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-[var(--color-primary)]">
+                    <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Pending</span>
+                    {p.name}
+                  </span>
+                  <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                </div>
+              ))}
             </div>
           )}
         </>
@@ -351,7 +406,7 @@ function modifierGroupRule(group: MenuCategory['items'][number]['item']['modifie
   return `Optional · up to ${maxSelections}`
 }
 
-function SortableItem({ item, onToggleStock }: { item: MenuCategory['items'][number]['item']; onToggleStock?: (itemId: string, currentStatus: string) => void }) {
+function SortableItem({ item, onToggleStock, edit }: { item: MenuCategory['items'][number]['item']; onToggleStock?: (itemId: string, currentStatus: string) => void; edit?: PendingEdit }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
   const [expanded, setExpanded] = useState(false)
   const hasDetail = Boolean(item.description) || item.modifierGroups.length > 0
@@ -382,6 +437,9 @@ function SortableItem({ item, onToggleStock }: { item: MenuCategory['items'][num
             <span className="font-medium text-[var(--color-primary)]">{item.name}</span>
             {item.status === 'ARCHIVED' && (
               <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-500">Archived</span>
+            )}
+            {edit && (
+              <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Edited · pending</span>
             )}
           </div>
           {item.description && (
