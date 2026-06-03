@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { StorefrontAsset, StorefrontAssetKind } from '#/lib/api'
@@ -15,9 +15,23 @@ export function AssetPickerModal({
   onClose: () => void
   onSelect: (asset: StorefrontAsset) => void
 }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="flex h-[80vh] w-[min(800px,90vw)] flex-col rounded-lg bg-white shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[80vh] w-[min(800px,90vw)] flex-col rounded-lg bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3">
           <h3 className="font-semibold text-[var(--color-primary)]">
             Pick {kind.toLowerCase()} from library
