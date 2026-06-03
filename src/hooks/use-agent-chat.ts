@@ -4,15 +4,22 @@ import { useAuth } from '@clerk/react'
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 const DEFAULT_MODEL = 'anthropic/claude-sonnet-4'
 
-// Tool names that modify restaurant data — trigger state panel refresh
+// Tool names that modify restaurant data — trigger state panel / change-set refresh.
+// NOTE: every staged tool (name starts with "Stage") is also treated as data-modifying
+// via isDataTool() below, so new Stage* tools refresh the UI automatically without
+// being listed here. This set is for the non-Stage (direct-write) data tools.
 const DATA_TOOL_NAMES = new Set([
   'CreateMenuCategory', 'UpdateMenuCategory', 'DeleteMenuCategory',
   'CreateMenuItem', 'UpdateMenuItem', 'AssignItemToCategories',
-  'StageCreateMenuItem', 'StageUpdateMenuItem',
   'CreateModifierGroup', 'UpdateModifierGroup',
   'AddModifier', 'UpdateModifier', 'AttachModifierGroupToItems',
   'UpdateRestaurant', 'SetOperatingHours', 'UpdateStorefront',
 ])
+
+/** A tool is data-modifying if it's a direct-write tool or any staged (Stage*) tool. */
+function isDataTool(name: string): boolean {
+  return DATA_TOOL_NAMES.has(name) || name.startsWith('Stage')
+}
 
 export interface ToolCallMeta {
   id: string
@@ -306,7 +313,7 @@ export function useAgentChat(options: UseAgentChatOptions) {
               (b): b is StreamingBlock & { type: 'tool_call' } =>
                 b.type === 'tool_call' && b.toolCall.id === id,
             )
-            if (tcBlock && !isError && DATA_TOOL_NAMES.has(tcBlock.toolCall.name)) {
+            if (tcBlock && !isError && isDataTool(tcBlock.toolCall.name)) {
               onDataChangeRef.current?.()
               dataChangedThisTurnRef.current = true
             }
