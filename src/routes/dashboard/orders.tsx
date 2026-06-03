@@ -750,6 +750,16 @@ function OrderCard({
                     <span className="text-[var(--color-primary)]">
                       {item.quantity}x {item.name}
                     </span>
+                    {item.modifiers && item.modifiers.length > 0 && (
+                      <ul className="mt-0.5 space-y-0.5">
+                        {item.modifiers.map((mod) => (
+                          <li key={mod.id} className="text-xs text-[var(--color-muted)]">
+                            + {mod.quantity > 1 ? `${mod.quantity}x ` : ''}
+                            {mod.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {item.notes && (
                       <p className="text-xs italic text-[var(--color-muted)]">{item.notes}</p>
                     )}

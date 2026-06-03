@@ -38,10 +38,18 @@ function itemRows(order: Order): string {
       const main = `<tr><td class="qty">${item.quantity}×</td><td>${esc(item.name)}</td><td class="r">${formatPrice(
         item.totalInCents,
       )}</td></tr>`
+      const mods = (item.modifiers ?? [])
+        .map(
+          (mod) =>
+            `<tr><td></td><td class="note" colspan="2">+ ${
+              mod.quantity > 1 ? `${mod.quantity}× ` : ''
+            }${esc(mod.name)}</td></tr>`,
+        )
+        .join('')
       const note = item.notes
         ? `<tr><td></td><td class="note" colspan="2">${esc(item.notes)}</td></tr>`
         : ''
-      return main + note
+      return main + mods + note
     })
     .join('')
 }

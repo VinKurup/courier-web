@@ -365,6 +365,13 @@ export async function fetchDeliveryQuote(args: {
 
 // ─── Order Types ───────────────────────────────────────────────────────────
 
+export interface OrderItemModifier {
+  id: string
+  name: string
+  priceInCents: number
+  quantity: number
+}
+
 export interface OrderItem {
   id: string
   name: string
@@ -372,6 +379,7 @@ export interface OrderItem {
   unitPriceInCents: number
   totalInCents: number
   notes?: string
+  modifiers?: OrderItemModifier[]
 }
 
 export interface Order {
