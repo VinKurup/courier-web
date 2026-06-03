@@ -8,6 +8,7 @@ import {
   type AnalyticsSummary,
   type AnalyticsDailyPoint,
   type AnalyticsHourPoint,
+  type AnalyticsServiceWindow,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
 import { SetupTasks } from '#/components/dashboard/SetupTasks'
@@ -97,7 +98,7 @@ function HomeSection() {
             </Card>
 
             <Card title="Today by hour">
-              <HourlyChart points={summary.ordersByHour} />
+              <HourlyChart points={summary.ordersByHour} serviceWindow={summary.serviceWindow} />
             </Card>
           </div>
 
@@ -208,58 +209,107 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   )
 }
 
-function RevenueBarChart({ points, timezone }: { points: AnalyticsDailyPoint[]; timezone: string }) {
-  const max = Math.max(1, ...points.map((p) => p.revenueInCents))
+// Shared plot frame: fixed 160px height, baseline rule, and faint gridlines.
+// Both charts render their bars inside this so their baselines line up exactly
+// across the two cards. Bars go in as an absolutely-positioned row on top.
+function ChartFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-40 items-end gap-2">
-      {points.map((p, idx) => {
-        const heightPct = (p.revenueInCents / max) * 100
-        const isToday = idx === points.length - 1
-        return (
-          <div key={p.date} className="flex flex-1 flex-col items-center gap-1">
-            <div
-              className={`w-full rounded-t transition ${
-                isToday ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-primary)]/40'
-              }`}
-              style={{ height: `${Math.max(heightPct, p.revenueInCents > 0 ? 4 : 1)}%` }}
-              title={`${formatPrice(p.revenueInCents)} — ${p.orderCount} order${p.orderCount === 1 ? '' : 's'}`}
-            />
-            <span className="text-xs text-[var(--color-muted)]">{formatWeekday(p.date, timezone)}</span>
-          </div>
-        )
-      })}
+    <div className="relative h-40 border-b border-[var(--color-border)]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="border-t border-[var(--color-border)]/40" />
+        ))}
+      </div>
+      {children}
     </div>
   )
 }
 
-function HourlyChart({ points }: { points: AnalyticsHourPoint[] }) {
-  const max = Math.max(1, ...points.map((p) => p.count))
-  const hasAny = points.some((p) => p.count > 0)
+function RevenueBarChart({ points, timezone }: { points: AnalyticsDailyPoint[]; timezone: string }) {
+  const max = Math.max(1, ...points.map((p) => p.revenueInCents))
   return (
     <div>
-      <div className="flex h-40 items-end gap-px">
-        {points.map((p) => {
-          const heightPct = (p.count / max) * 100
-          return (
-            <div key={p.hour} className="flex flex-1 flex-col items-center">
+      <ChartFrame>
+        <div className="absolute inset-0 flex items-end gap-2">
+          {points.map((p, idx) => {
+            const isToday = idx === points.length - 1
+            const hasValue = p.revenueInCents > 0
+            const heightPct = hasValue ? Math.max((p.revenueInCents / max) * 100, 2) : 0
+            return (
               <div
-                className="w-full rounded-t bg-[var(--color-primary)]/60"
-                style={{ height: `${Math.max(heightPct, p.count > 0 ? 4 : 1)}%` }}
-                title={`${formatHour(p.hour)} — ${p.count} order${p.count === 1 ? '' : 's'}`}
+                key={p.date}
+                className={`flex-1 rounded-t transition ${
+                  hasValue ? 'min-h-[3px]' : ''
+                } ${isToday ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-primary)]/55'}`}
+                style={{ height: `${heightPct}%` }}
+                title={`${formatPrice(p.revenueInCents)} — ${p.orderCount} order${p.orderCount === 1 ? '' : 's'}`}
               />
-            </div>
+            )
+          })}
+        </div>
+      </ChartFrame>
+      <div className="mt-2 flex gap-2">
+        {points.map((p, idx) => {
+          const isToday = idx === points.length - 1
+          return (
+            <span
+              key={p.date}
+              className={`flex-1 text-center text-xs ${
+                isToday ? 'font-medium text-[var(--color-primary)]' : 'text-[var(--color-muted)]'
+              }`}
+            >
+              {formatWeekday(p.date, timezone)}
+            </span>
           )
         })}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-[var(--color-muted)]">
-        <span>12a</span>
-        <span>6a</span>
-        <span>12p</span>
-        <span>6p</span>
-        <span>11p</span>
-      </div>
-      {!hasAny && (
-        <p className="mt-3 text-center text-xs text-[var(--color-muted)]">No orders yet today.</p>
+    </div>
+  )
+}
+
+function HourlyChart({
+  points,
+  serviceWindow,
+}: {
+  points: AnalyticsHourPoint[]
+  serviceWindow: AnalyticsServiceWindow | null
+}) {
+  // Show only today's service window (open→close) instead of a dead 24h axis.
+  const shown = serviceWindow ? points.slice(serviceWindow.startHour, serviceWindow.endHour) : []
+  const max = Math.max(1, ...shown.map((p) => p.count))
+  const hasAny = shown.some((p) => p.count > 0)
+  const lastHour = serviceWindow ? serviceWindow.endHour - 1 : 0
+  const midHour = serviceWindow ? Math.round((serviceWindow.startHour + lastHour) / 2) : 0
+
+  return (
+    <div>
+      <ChartFrame>
+        <div className="absolute inset-0 flex items-end gap-px">
+          {shown.map((p) => {
+            const hasValue = p.count > 0
+            const heightPct = hasValue ? Math.max((p.count / max) * 100, 2) : 0
+            return (
+              <div
+                key={p.hour}
+                className={`flex-1 rounded-t bg-[var(--color-primary)]/60 ${hasValue ? 'min-h-[3px]' : ''}`}
+                style={{ height: `${heightPct}%` }}
+                title={`${formatHour(p.hour)} — ${p.count} order${p.count === 1 ? '' : 's'}`}
+              />
+            )
+          })}
+        </div>
+      </ChartFrame>
+      {serviceWindow && (
+        <div className="mt-2 flex justify-between text-[10px] text-[var(--color-muted)]">
+          <span>{formatHour(serviceWindow.startHour)}</span>
+          {midHour !== serviceWindow.startHour && midHour !== lastHour && <span>{formatHour(midHour)}</span>}
+          <span>{formatHour(lastHour)}</span>
+        </div>
+      )}
+      {!serviceWindow ? (
+        <p className="mt-3 text-center text-xs text-[var(--color-muted)]">Closed today.</p>
+      ) : (
+        !hasAny && <p className="mt-3 text-center text-xs text-[var(--color-muted)]">No orders yet today.</p>
       )}
     </div>
   )

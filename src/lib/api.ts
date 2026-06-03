@@ -773,12 +773,21 @@ export interface AnalyticsTopItem {
   revenueInCents: number
 }
 
+export interface AnalyticsServiceWindow {
+  /** First hour to display, 0-23, restaurant-local. Inclusive. */
+  startHour: number
+  /** One past the last hour to display, 1-24, restaurant-local. Exclusive. */
+  endHour: number
+}
+
 export interface AnalyticsSummary {
   timezone: string
   today: AnalyticsPeriodTotals & { date: string }
   yesterday: AnalyticsPeriodTotals & { date: string }
   last7Days: AnalyticsPeriodTotals & { dailyRevenue: AnalyticsDailyPoint[] }
   ordersByHour: AnalyticsHourPoint[]
+  /** Today's open→close hour range so the hourly chart skips dead hours. Null when closed today. */
+  serviceWindow: AnalyticsServiceWindow | null
   topItems: AnalyticsTopItem[]
 }
 
