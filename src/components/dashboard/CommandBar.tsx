@@ -157,6 +157,7 @@ export function CommandBar({ restaurantId, context }: Props) {
   }
 
   return (
+    <>
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-4">
       <div className="pointer-events-auto w-full max-w-3xl">
         {/* Tucked thread (expanded) */}
@@ -291,7 +292,9 @@ export function CommandBar({ restaurantId, context }: Props) {
           </button>
         </div>
       </div>
+    </div>
 
+      {/* Rendered OUTSIDE the pointer-events-none bar wrapper so its backdrop/close are clickable. */}
       {pickerOpen && (
         <AssetPickerModal
           kind="IMAGE"
@@ -299,7 +302,7 @@ export function CommandBar({ restaurantId, context }: Props) {
           onSelect={handlePickFromLibrary}
         />
       )}
-    </div>
+    </>
   )
 }
 
