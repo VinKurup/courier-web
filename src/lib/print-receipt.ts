@@ -98,9 +98,17 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: ${PAPER_WIDTH_MM}mm; }
   body {
-    font-family: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
-    font-size: 12px; line-height: 1.35; color: #000;
-    padding: 4mm 3mm;
+    /* Sans-serif only: thermal heads (203dpi) smear serifs and thin strokes,
+       so a clean heavy sans rasterizes far more legibly than Courier. Columns
+       are laid out with tables, so we don't need a monospace font — tabular-nums
+       keeps the price digits aligned. */
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px; line-height: 1.4; font-weight: 500; color: #000;
+    font-variant-numeric: tabular-nums;
+    /* 80mm paper only has a ~72mm printable strip — the head can't reach the
+       edges. 6mm side padding keeps content (~68mm) inside it so prices and
+       leading letters don't clip off both edges. */
+    padding: 4mm 6mm;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .center { text-align: center; }
@@ -109,7 +117,7 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
   .hr { border-top: 1px dashed #000; margin: 6px 0; }
   table { width: 100%; border-collapse: collapse; }
   td { vertical-align: top; padding: 1px 0; }
-  td.r { text-align: right; white-space: nowrap; padding-left: 6px; }
+  td.r { text-align: right; white-space: nowrap; padding-left: 6px; font-variant-numeric: tabular-nums; }
   td.qty { white-space: nowrap; padding-right: 6px; }
   td.note { font-style: italic; padding-bottom: 2px; }
   tr.big td { font-size: 14px; font-weight: 700; padding-top: 3px; }
