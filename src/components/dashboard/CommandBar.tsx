@@ -37,16 +37,14 @@ export function CommandBar({ restaurantId, context }: Props) {
   }, [messages, streamingBlocks, expanded])
 
   const hasThread = messages.length > 0 || streamingBlocks.length > 0
-  const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant' && m.content)
   const streamingText = streamingBlocks.filter((b) => b.type === 'text').map((b) => (b.type === 'text' ? b.content : '')).join('')
-
   const statusLabel = isStreaming ? 'Working…' : null
-  const replyText = streamingText || (isStreaming ? '' : lastAssistant?.content) || ''
 
   const handleSend = () => {
     const text = input.trim()
     if (!text || isStreaming) return
     setInput('')
+    setExpanded(true) // chatting opens the thread so current + prior messages are visible
     sendMessage(text, context)
   }
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -63,7 +61,7 @@ export function CommandBar({ restaurantId, context }: Props) {
         {expanded && hasThread && (
           <div
             ref={threadRef}
-            className="mb-2 max-h-[50vh] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-white p-3 shadow-xl"
+            className="mb-2 max-h-[50vh] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-2xl ring-1 ring-black/5"
           >
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">Conversation</span>
@@ -77,13 +75,6 @@ export function CommandBar({ restaurantId, context }: Props) {
               ))}
               {streamingText && <Bubble role="assistant" content={streamingText} />}
             </div>
-          </div>
-        )}
-
-        {/* Collapsed reply bubble (single latest line) */}
-        {!expanded && replyText && (
-          <div className="mb-2 max-w-[85%] rounded-xl bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-primary)] shadow">
-            <ReactMarkdown>{replyText}</ReactMarkdown>
           </div>
         )}
 
@@ -149,7 +140,7 @@ function Bubble({ role, content }: { role: 'user' | 'assistant'; content: string
   }
   return (
     <div className="flex justify-start">
-      <div className="max-w-[85%] text-sm text-[var(--color-primary)]">
+      <div className="max-w-[85%] rounded-lg bg-white px-3 py-2 text-sm text-[var(--color-primary)] shadow-sm">
         <ReactMarkdown>{content}</ReactMarkdown>
       </div>
     </div>
