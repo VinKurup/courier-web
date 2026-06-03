@@ -41,18 +41,6 @@ When the user asks to add items, always confirm the price before creating. Group
 
 Available actions: create/update/delete categories, create/update items, assign items to categories, create modifier groups with modifiers, attach modifier groups to items.`
 
-const EMPTY_MENU_PROMPTS = [
-  'Build me a menu for my restaurant',
-  'Create categories for my menu',
-  'Help me set up my first menu items',
-]
-
-const POPULATED_MENU_PROMPTS = [
-  'Add a new item',
-  'Update prices across the menu',
-  'Mark an item as out of stock',
-]
-
 function MenuSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
@@ -138,7 +126,7 @@ function MenuSection() {
 
   return (
     <div className="relative flex flex-1 overflow-hidden">
-      <div className="flex-1 overflow-y-auto bg-white p-6 pb-28">
+      <div className="flex-1 overflow-y-auto bg-white p-6 pb-44">
         <div className="mb-6">
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
