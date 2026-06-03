@@ -111,7 +111,7 @@ export function CommandBar({ restaurantId, context }: Props) {
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? 'Collapse conversation' : 'Expand conversation'}
-              className="shrink-0 rounded-full px-2 py-1 text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]"
+              className="shrink-0 rounded-full bg-[var(--color-surface)] px-2.5 py-1 text-sm font-semibold leading-none text-[var(--color-primary)] transition hover:bg-[var(--color-border)]"
             >
               {expanded ? '▾' : '▴'}
             </button>
