@@ -165,6 +165,24 @@ function MenuStatePanel({ categories, overlay, onToggleStock, onReorderCategorie
   if (categories.length === 0) {
     return (
       <div className="space-y-4">
+        {overlay.pendingCategories.map((pc) => (
+          <div key={pc.opId} className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50">
+            <div className="flex items-center gap-2 px-4 py-3">
+              <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Pending</span>
+              <h3 className="font-semibold text-[var(--color-primary)]">{pc.name}</h3>
+            </div>
+            {pc.pendingCreates.length > 0 && (
+              <div className="border-t border-dashed border-amber-300">
+                {pc.pendingCreates.map((p) => (
+                  <div key={p.opId} className="flex items-center justify-between px-4 py-3 text-sm">
+                    <span className="text-[var(--color-primary)]">{p.name}</span>
+                    <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
         {overlay.uncategorizedPending.length > 0 && (
           <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
             <p className="mb-2 text-xs font-medium text-amber-800">Pending — confirm in the bar below</p>
@@ -173,6 +191,19 @@ function MenuStatePanel({ categories, overlay, onToggleStock, onReorderCategorie
                 <li key={p.opId} className="flex items-center justify-between rounded-md border border-dashed border-amber-300 bg-white px-3 py-2 text-sm">
                   <span className="text-[var(--color-primary)]">{p.name}</span>
                   <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {overlay.otherPending.length > 0 && (
+          <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
+            <p className="mb-2 text-xs font-medium text-amber-800">Other pending changes — confirm in the bar below</p>
+            <ul className="space-y-1 text-sm text-[var(--color-primary)]">
+              {overlay.otherPending.map((p) => (
+                <li key={p.opId} className="flex items-center gap-2">
+                  <span className="text-amber-500">•</span>
+                  {p.summary}
                 </li>
               ))}
             </ul>
@@ -215,6 +246,26 @@ function MenuStatePanel({ categories, overlay, onToggleStock, onReorderCategorie
         </div>
       </div>
 
+      {/* Pending (staged-new) categories */}
+      {overlay.pendingCategories.map((pc) => (
+        <div key={pc.opId} className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50">
+          <div className="flex items-center gap-2 px-4 py-3">
+            <span className="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">Pending</span>
+            <h3 className="font-semibold text-[var(--color-primary)]">{pc.name}</h3>
+          </div>
+          {pc.pendingCreates.length > 0 && (
+            <div className="border-t border-dashed border-amber-300">
+              {pc.pendingCreates.map((p) => (
+                <div key={p.opId} className="flex items-center justify-between px-4 py-3 text-sm">
+                  <span className="text-[var(--color-primary)]">{p.name}</span>
+                  <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
       {/* Uncategorized pending items */}
       {overlay.uncategorizedPending.length > 0 && (
         <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
@@ -224,6 +275,21 @@ function MenuStatePanel({ categories, overlay, onToggleStock, onReorderCategorie
               <li key={p.opId} className="flex items-center justify-between rounded-md border border-dashed border-amber-300 bg-white px-3 py-2 text-sm">
                 <span className="text-[var(--color-primary)]">{p.name}</span>
                 <span className="font-medium text-[var(--color-primary)]">${(p.priceInCents / 100).toFixed(2)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Other pending changes (modifiers, assigns, category update/delete) */}
+      {overlay.otherPending.length > 0 && (
+        <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 p-4">
+          <p className="mb-2 text-xs font-medium text-amber-800">Other pending changes — confirm in the bar below</p>
+          <ul className="space-y-1 text-sm text-[var(--color-primary)]">
+            {overlay.otherPending.map((p) => (
+              <li key={p.opId} className="flex items-center gap-2">
+                <span className="text-amber-500">•</span>
+                {p.summary}
               </li>
             ))}
           </ul>

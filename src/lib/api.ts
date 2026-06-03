@@ -182,7 +182,21 @@ export interface MenuCategory {
 
 // ─── Menu change-set (agent staging) ─────────────────────────────────────────
 
-export type MenuChangeOpType = 'createItem' | 'updateItem'
+export type MenuChangeOpType =
+  | 'createItem'
+  | 'updateItem'
+  | 'createCategory'
+  | 'updateCategory'
+  | 'deleteCategory'
+  | 'assignItemToCategories'
+  | 'createModifierGroup'
+  | 'updateModifierGroup'
+  | 'deleteModifierGroup'
+  | 'addModifier'
+  | 'updateModifier'
+  | 'removeModifier'
+  | 'attachModifierGroupToItems'
+  | 'detachModifierGroupFromItems'
 
 export interface MenuChangeOp {
   opId: string
@@ -190,6 +204,8 @@ export interface MenuChangeOp {
   /** Raw staged tool args (snake_case keys: name, price_in_cents, category_ids, item_id, …). */
   args: Record<string, unknown>
   summary: string
+  /** For create ops: the temp id later ops reference (resolved on confirm). */
+  tempId?: string
 }
 
 export interface MenuChangeSet {

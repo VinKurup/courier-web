@@ -123,4 +123,44 @@ describe('applyChangeSetOverlay', () => {
     );
     expect(o.categories.find((c) => c.category.id === 'cat_pizza')!.pendingCreates[0].priceInCents).toBe(0);
   });
+
+  it('createCategory ops become pendingCategories indexed by tempId', () => {
+    const o = applyChangeSetOverlay(categories, setWith(
+      { opId: 'c1', type: 'createCategory', args: { name: 'Desserts' }, summary: 'Add category "Desserts"', tempId: 'tmp_cat' },
+    ));
+    expect(o.pendingCategories).toHaveLength(1);
+    expect(o.pendingCategories[0]).toMatchObject({ opId: 'c1', tempId: 'tmp_cat', name: 'Desserts' });
+    expect(o.pendingCategories[0].pendingCreates).toEqual([]);
+  });
+
+  it('a createItem referencing a temp category lands under that pending category', () => {
+    const o = applyChangeSetOverlay(categories, setWith(
+      { opId: 'c1', type: 'createCategory', args: { name: 'Desserts' }, summary: 's', tempId: 'tmp_cat' },
+      { opId: 'i1', type: 'createItem', args: { name: 'Tiramisu', price_in_cents: 800, category_ids: ['tmp_cat'] }, summary: 's' },
+    ));
+    expect(o.pendingCategories[0].pendingCreates).toHaveLength(1);
+    expect(o.pendingCategories[0].pendingCreates[0].name).toBe('Tiramisu');
+    expect(o.uncategorizedPending).toEqual([]);
+  });
+
+  it('a createItem referencing a real category still lands under it', () => {
+    const o = applyChangeSetOverlay(categories, setWith(
+      { opId: 'i1', type: 'createItem', args: { name: 'Pie', price_in_cents: 600, category_ids: ['cat_pizza'] }, summary: 's' },
+    ));
+    expect(o.categories.find((c) => c.category.id === 'cat_pizza')!.pendingCreates).toHaveLength(1);
+  });
+
+  it('modifier / assign / category-update ops become otherPending summaries', () => {
+    const o = applyChangeSetOverlay(categories, setWith(
+      { opId: 'm1', type: 'createModifierGroup', args: { name: 'Size' }, summary: 'Add modifier group "Size"', tempId: 'tmp_grp' },
+      { opId: 'a1', type: 'assignItemToCategories', args: { item_id: 'i', category_ids: [] }, summary: 'Assign "X" to 2 categories' },
+      { opId: 'u1', type: 'updateCategory', args: { category_id: 'cat_pizza' }, summary: 'Update category "Pizzas"' },
+    ));
+    expect(o.otherPending.map((p) => p.summary)).toEqual([
+      'Add modifier group "Size"',
+      'Assign "X" to 2 categories',
+      'Update category "Pizzas"',
+    ]);
+    expect(o.pendingCount).toBe(3);
+  });
 });
