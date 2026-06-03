@@ -8,6 +8,7 @@ const DEFAULT_MODEL = 'anthropic/claude-sonnet-4'
 const DATA_TOOL_NAMES = new Set([
   'CreateMenuCategory', 'UpdateMenuCategory', 'DeleteMenuCategory',
   'CreateMenuItem', 'UpdateMenuItem', 'AssignItemToCategories',
+  'StageCreateMenuItem', 'StageUpdateMenuItem',
   'CreateModifierGroup', 'UpdateModifierGroup',
   'AddModifier', 'UpdateModifier', 'AttachModifierGroupToItems',
   'UpdateRestaurant', 'SetOperatingHours', 'UpdateStorefront',
