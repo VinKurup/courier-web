@@ -180,6 +180,25 @@ export interface MenuCategory {
   items: Array<{ item: MenuItem; sortOrder: number }>
 }
 
+// ─── Menu change-set (agent staging) ─────────────────────────────────────────
+
+export type MenuChangeOpType = 'createItem' | 'updateItem'
+
+export interface MenuChangeOp {
+  opId: string
+  type: MenuChangeOpType
+  /** Raw staged tool args (snake_case keys: name, price_in_cents, category_ids, item_id, …). */
+  args: Record<string, unknown>
+  summary: string
+}
+
+export interface MenuChangeSet {
+  changeSetId: string
+  organizationId: string
+  ops: MenuChangeOp[]
+  updatedAt: string
+}
+
 // ─── Cart Types ─────────────────────────────────────────────────────────────
 
 export interface SelectedModifier {
@@ -228,6 +247,40 @@ export async function fetchMenu(restaurantId: string): Promise<MenuCategory[]> {
 export async function fetchMenuBySlug(slug: string): Promise<MenuCategory[]> {
   const res = await fetch(`${API_URL}/v1/restaurants/public/by-slug/${slug}/menu`)
   if (!res.ok) throw new Error('Failed to fetch menu')
+  return res.json()
+}
+
+/** The operator's pending, unconfirmed menu changes (null when nothing is staged). */
+export async function getMenuChangeSet(token: string): Promise<MenuChangeSet | null> {
+  const res = await fetch(`${API_URL}/v1/menu/change-set`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to load menu changes')
+  // The endpoint returns the set or null; null serializes to an empty body.
+  const text = await res.text()
+  return text ? (JSON.parse(text) as MenuChangeSet) : null
+}
+
+/** Apply every staged op in one transaction. Returns how many were applied. */
+export async function confirmMenuChangeSet(token: string): Promise<{ applied: number }> {
+  const res = await fetch(`${API_URL}/v1/menu/change-set/confirm`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => 'Failed to confirm changes')
+    throw new Error(body || 'Failed to confirm changes')
+  }
+  return res.json()
+}
+
+/** Drop the staged change-set without applying it. */
+export async function discardMenuChangeSet(token: string): Promise<{ discarded: true }> {
+  const res = await fetch(`${API_URL}/v1/menu/change-set/discard`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error('Failed to discard changes')
   return res.json()
 }
 

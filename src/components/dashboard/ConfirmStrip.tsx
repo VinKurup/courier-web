@@ -1,0 +1,40 @@
+interface Props {
+  count: number
+  busy?: boolean
+  onConfirm: () => void
+  onDiscard: () => void
+}
+
+/**
+ * The single, consistent commit surface: shows how many bar-driven changes are
+ * staged and lets the operator apply or drop them all. Renders nothing when
+ * there's nothing pending. Sits just above the CommandBar.
+ */
+export function ConfirmStrip({ count, busy, onConfirm, onDiscard }: Props) {
+  if (count <= 0) return null
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-white shadow-lg">
+      <span className="text-xs font-medium">
+        {count} change{count === 1 ? '' : 's'} ready
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={busy}
+          className="rounded-md border border-white/30 px-2.5 py-1 text-xs text-white/90 transition hover:bg-white/10 disabled:opacity-50"
+        >
+          Discard
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-[var(--color-primary)] transition hover:bg-gray-100 disabled:opacity-50"
+        >
+          {busy ? 'Confirming…' : 'Confirm'}
+        </button>
+      </div>
+    </div>
+  )
+}

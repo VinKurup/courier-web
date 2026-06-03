@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
@@ -14,6 +14,10 @@ const config = defineConfig({
   },
   define: {
     "import.meta.env.VITE_SENTRY_RELEASE": JSON.stringify(release),
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
   },
   plugins: [
     tsconfigPaths({ projects: ["./tsconfig.json"] }),
