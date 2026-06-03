@@ -61,11 +61,13 @@ export function applyChangeSetOverlay(
   for (const op of ops) {
     if (op.type === 'createItem') {
       const pending = toPendingCreate(op.opId, op.args, op.summary)
-      const categoryIds = Array.isArray(op.args.category_ids) ? (op.args.category_ids as string[]) : []
+      const rawIds = op.args.category_ids
+      const categoryIds = Array.isArray(rawIds) ? rawIds.filter((id): id is string => typeof id === 'string') : []
       const targets = categoryIds.map((id) => byId.get(id)).filter((oc): oc is OverlayCategory => oc != null)
       if (targets.length === 0) {
         uncategorizedPending.push(pending)
       } else {
+        // Same PendingCreate reference may appear in multiple categories — treat as read-only downstream.
         for (const oc of targets) oc.pendingCreates.push(pending)
       }
     } else if (op.type === 'updateItem') {

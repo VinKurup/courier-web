@@ -96,4 +96,31 @@ describe('applyChangeSetOverlay', () => {
     );
     expect(o.pendingCount).toBe(2);
   });
+
+  it('with mixed known and unknown category_ids, places the item only in the known category', () => {
+    const o = applyChangeSetOverlay(
+      categories,
+      setWith({
+        opId: 'op_mix',
+        type: 'createItem',
+        args: { name: 'Half', price_in_cents: 700, category_ids: ['cat_pizza', 'cat_gone'] },
+        summary: 'Add "Half" ($7.00)',
+      }),
+    );
+    expect(o.categories.find((c) => c.category.id === 'cat_pizza')!.pendingCreates).toHaveLength(1);
+    expect(o.uncategorizedPending).toEqual([]);
+  });
+
+  it('preserves a price_in_cents of 0 (free item) rather than defaulting it away', () => {
+    const o = applyChangeSetOverlay(
+      categories,
+      setWith({
+        opId: 'op_free',
+        type: 'createItem',
+        args: { name: 'Free Sample', price_in_cents: 0, category_ids: ['cat_pizza'] },
+        summary: 'Add "Free Sample" ($0.00)',
+      }),
+    );
+    expect(o.categories.find((c) => c.category.id === 'cat_pizza')!.pendingCreates[0].priceInCents).toBe(0);
+  });
 });
