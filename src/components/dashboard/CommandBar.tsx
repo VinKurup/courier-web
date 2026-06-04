@@ -129,7 +129,9 @@ export function CommandBar({ engine, placeholder }: Props) {
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-4">
+      {/* Offset by the dashboard sidebar (w-56) so the bar centers within the
+          page content area, not the full viewport. */}
+      <div className="pointer-events-none fixed bottom-0 left-56 right-0 z-30 flex justify-center px-4 pb-4">
         <div className="pointer-events-auto w-full max-w-3xl">
           {/* Tucked thread (expanded) */}
           {expanded && hasThread && (
