@@ -1,13 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@clerk/react'
 import {
   fetchStorefront,
   fetchMyRestaurants,
   updateStorefront,
-  publishStorefront,
-  discardStorefrontDraft,
   mintStorefrontPreviewToken,
 } from '#/lib/api'
 import type {
@@ -20,7 +18,9 @@ import type {
   ResolvedFont,
 } from '#/lib/api'
 import { useIsOperator } from '#/lib/auth'
-import { AgentChat } from '#/components/dashboard/AgentChat'
+import { CommandBar } from '#/components/dashboard/CommandBar'
+import { useStorefrontEngine } from '#/hooks/use-storefront-engine'
+import { PREVIEW_UPDATE, storefrontPreviewContent, isPreviewReadyMessage } from '#/lib/preview-bridge'
 import { ImagePicker } from '#/components/ImagePicker'
 import { AssetLibrary } from '#/components/storefront/AssetLibrary'
 import { IngestRunner } from '#/components/storefront/IngestRunner'
@@ -41,22 +41,14 @@ export const Route = createFileRoute('/dashboard/storefront')({
 
 const STOREFRONT_CONTEXT = `You are the storefront design agent. Help the restaurant edit their storefront — sections, theme, and the sticky header/footer chrome.`
 
-const STOREFRONT_PROMPTS = [
-  'Add a summer drinks section',
-  'Rewrite the hero copy',
-  'Update the footer with our Instagram',
-]
-
 function StorefrontSection() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const isOperator = useIsOperator()
   const [tab, setTab] = useState<'preview' | 'settings'>('preview')
-  // Bumped on every successful agent turn — remounts the preview iframe so
-  // it refetches the draft. Debounced (once per turn, not per tool).
-  const [previewVersion, setPreviewVersion] = useState(0)
-  const [publishing, setPublishing] = useState(false)
-  const [discarding, setDiscarding] = useState(false)
+
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const previewReadyRef = useRef(false)
 
   const { data: restaurants } = useQuery({
     queryKey: ['my-restaurants'],
@@ -80,9 +72,6 @@ function StorefrontSection() {
     staleTime: 30_000,
   })
 
-  // Refresh the preview token every 50 minutes (TTL is 60). Keeps the iframe
-  // URL stable across the operator's session without us needing to track
-  // expiry per-request.
   const { data: previewTokenData } = useQuery({
     queryKey: ['storefront-preview-token'],
     queryFn: async () => {
@@ -94,14 +83,15 @@ function StorefrontSection() {
     refetchInterval: 50 * 60 * 1000,
   })
 
+  const storefrontEngine = useStorefrontEngine({
+    hasDraft: storefront?.hasDraft ?? false,
+    context: STOREFRONT_CONTEXT,
+  })
+
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['storefront'] })
     queryClient.invalidateQueries({ queryKey: ['storefront-assets'] })
   }, [queryClient])
-
-  const handleStreamEnd = useCallback(() => {
-    setPreviewVersion((v) => v + 1)
-  }, [])
 
   const handleToggleLive = useCallback(async () => {
     const token = await getToken()
@@ -110,32 +100,6 @@ function StorefrontSection() {
     handleDataChange()
   }, [getToken, storefront?.isLive, handleDataChange])
 
-  const handlePublish = useCallback(async () => {
-    const token = await getToken()
-    if (!token) return
-    setPublishing(true)
-    try {
-      await publishStorefront(token)
-      handleDataChange()
-      setPreviewVersion((v) => v + 1)
-    } finally {
-      setPublishing(false)
-    }
-  }, [getToken, handleDataChange])
-
-  const handleDiscard = useCallback(async () => {
-    const token = await getToken()
-    if (!token) return
-    setDiscarding(true)
-    try {
-      await discardStorefrontDraft(token)
-      handleDataChange()
-      setPreviewVersion((v) => v + 1)
-    } finally {
-      setDiscarding(false)
-    }
-  }, [getToken, handleDataChange])
-
   const baseDomain = import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || 'localhost:5174'
   const protocol = baseDomain.startsWith('localhost') ? 'http' : 'https'
   const publicHost = storefront?.customDomain
@@ -143,16 +107,40 @@ function StorefrontSection() {
     : storefront?.subdomain
       ? `${storefront.subdomain}.${baseDomain}`
       : null
-  const publicUrl = publicHost
-    ? `${storefront?.customDomain ? 'https' : protocol}://${publicHost}`
-    : null
+  const scheme = storefront?.customDomain ? 'https' : protocol
+  const publicUrl = publicHost ? `${scheme}://${publicHost}` : null
+  const storefrontOrigin = publicHost ? `${scheme}://${publicHost}` : null
 
   const previewUrl = useMemo(() => {
     if (!publicHost || !previewTokenData?.token) return null
-    const scheme = storefront?.customDomain ? 'https' : protocol
-    const params = new URLSearchParams({ token: previewTokenData.token, v: String(previewVersion) })
+    const params = new URLSearchParams({ token: previewTokenData.token })
     return `${scheme}://${publicHost}/preview?${params.toString()}`
-  }, [publicHost, previewTokenData?.token, previewVersion, storefront?.customDomain, protocol])
+  }, [publicHost, previewTokenData?.token, scheme])
+
+  // Push the current draft content into the preview iframe. No reload — the
+  // iframe loaded once via token and merges pushed content in place.
+  const pushPreview = useCallback(() => {
+    const win = iframeRef.current?.contentWindow
+    if (!win || !storefront || !storefrontOrigin) return
+    win.postMessage({ type: PREVIEW_UPDATE, storefront: storefrontPreviewContent(storefront) }, storefrontOrigin)
+  }, [storefront, storefrontOrigin])
+
+  // Re-push whenever the storefront content changes (agent turn, manual edit,
+  // publish, or discard all invalidate ['storefront']).
+  useEffect(() => {
+    if (previewReadyRef.current) pushPreview()
+  }, [pushPreview])
+
+  // Handshake: when the iframe says it's listening, push current state.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!isPreviewReadyMessage(e, storefrontOrigin)) return
+      previewReadyRef.current = true
+      pushPreview()
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [storefrontOrigin, pushPreview])
 
   if (isLoading) {
     return (
@@ -163,88 +151,69 @@ function StorefrontSection() {
   }
 
   return (
-    <div className="flex flex-1 overflow-hidden">
-      <div className="flex flex-1 flex-col overflow-hidden bg-white">
-        <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-5">
-          <div>
-            <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Your page</h1>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">
-              {restaurant?.name ? `What customers see when they visit ${restaurant.name} online.` : 'What customers see when they visit you online.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            {publicUrl && (
-              <a
-                href={publicUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-              >
-                View live page
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M14 3h7m0 0v7m0-7L10 14" />
-                </svg>
-              </a>
-            )}
-          </div>
+    <div className="flex flex-1 flex-col overflow-hidden bg-white">
+      <div className="flex items-start justify-between border-b border-[var(--color-border)] px-6 py-5">
+        <div>
+          <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Your page</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            {restaurant?.name ? `What customers see when they visit ${restaurant.name} online.` : 'What customers see when they visit you online.'}
+          </p>
         </div>
-
-        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-6">
-          <TabButton active={tab === 'preview'} onClick={() => setTab('preview')}>
-            Preview
-          </TabButton>
-          <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
-            Settings
-          </TabButton>
+        <div className="flex items-center gap-3">
+          {publicUrl && (
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
+            >
+              View live page
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M14 3h7m0 0v7m0-7L10 14" />
+              </svg>
+            </a>
+          )}
         </div>
+      </div>
 
-        {tab === 'preview' ? (
-          <div className="flex flex-1 flex-col overflow-hidden">
-            {storefront?.hasDraft && (
-              <DraftBanner
-                draftUpdatedAt={storefront.draftUpdatedAt ?? null}
-                publishing={publishing}
-                discarding={discarding}
-                onPublish={handlePublish}
-                onDiscard={handleDiscard}
+      <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-6">
+        <TabButton active={tab === 'preview'} onClick={() => setTab('preview')}>
+          Preview
+        </TabButton>
+        <TabButton active={tab === 'settings'} onClick={() => setTab('settings')}>
+          Settings
+        </TabButton>
+      </div>
+
+      {tab === 'preview' ? (
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <div className="flex-1 overflow-hidden bg-[var(--color-surface)] p-4 pb-28">
+            {previewUrl ? (
+              <iframe
+                ref={iframeRef}
+                src={previewUrl}
+                title="Storefront preview"
+                className="h-full w-full rounded-lg border border-[var(--color-border)] bg-white shadow-sm"
               />
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-[var(--color-muted)]">
+                Set up your subdomain in Settings to enable the preview.
+              </div>
             )}
-            <div className="flex-1 overflow-hidden bg-[var(--color-surface)] p-4">
-              {previewUrl ? (
-                <iframe
-                  key={previewVersion}
-                  src={previewUrl}
-                  title="Storefront preview"
-                  className="h-full w-full rounded-lg border border-[var(--color-border)] bg-white shadow-sm"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-[var(--color-muted)]">
-                  Set up your subdomain in Settings to enable the preview.
-                </div>
-              )}
-            </div>
           </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto p-6">
-            <StorefrontPanel
-              storefront={storefront ?? null}
-              publicUrl={publicUrl}
-              onToggleLive={handleToggleLive}
-              isOperator={isOperator}
-            />
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-6 pb-44">
+          <StorefrontPanel
+            storefront={storefront ?? null}
+            publicUrl={publicUrl}
+            onToggleLive={handleToggleLive}
+            isOperator={isOperator}
+          />
+        </div>
+      )}
 
-      <div className="w-96 shrink-0">
-        <AgentChat
-          context={STOREFRONT_CONTEXT}
-          onDataChange={handleDataChange}
-          onStreamEnd={handleStreamEnd}
-          suggestedPrompts={STOREFRONT_PROMPTS}
-          agentType="storefront"
-        />
-      </div>
+      <CommandBar engine={storefrontEngine} placeholder="Describe a change to your page…" />
     </div>
   )
 }
@@ -271,62 +240,6 @@ function TabButton({
       {children}
     </button>
   )
-}
-
-function DraftBanner({
-  draftUpdatedAt,
-  publishing,
-  discarding,
-  onPublish,
-  onDiscard,
-}: {
-  draftUpdatedAt: string | null
-  publishing: boolean
-  discarding: boolean
-  onPublish: () => void
-  onDiscard: () => void
-}) {
-  const editedLabel = draftUpdatedAt ? formatRelative(draftUpdatedAt) : null
-  return (
-    <div className="flex items-center justify-between border-b border-amber-200 bg-amber-50 px-6 py-3">
-      <div className="flex items-center gap-2 text-sm text-amber-900">
-        <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
-        <span className="font-medium">Unpublished changes</span>
-        {editedLabel && <span className="text-amber-700">· edited {editedLabel}</span>}
-      </div>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onDiscard}
-          disabled={discarding || publishing}
-          className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
-        >
-          {discarding ? 'Discarding…' : 'Discard'}
-        </button>
-        <button
-          type="button"
-          onClick={onPublish}
-          disabled={publishing || discarding}
-          className="rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-amber-700 disabled:opacity-50"
-        >
-          {publishing ? 'Publishing…' : 'Publish'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function formatRelative(iso: string): string {
-  const then = new Date(iso).getTime()
-  if (Number.isNaN(then)) return ''
-  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
-  if (secs < 60) return 'just now'
-  const mins = Math.round(secs / 60)
-  if (mins < 60) return `${mins}m ago`
-  const hrs = Math.round(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  const days = Math.round(hrs / 24)
-  return `${days}d ago`
 }
 
 function StorefrontPanel({
