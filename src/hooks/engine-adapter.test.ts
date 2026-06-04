@@ -6,12 +6,12 @@ import type { AgentMessage, StreamingBlock } from './use-agent-chat'
 describe('opsToPendingChanges', () => {
   it('maps each op to id+label using opId and summary', () => {
     const ops: MenuChangeOp[] = [
-      { opId: 'a', type: 'addModifier', args: {}, summary: 'Add category Drinks' },
-      { opId: 'b', type: 'updateModifier', args: {}, summary: 'Add Cola $3' },
+      { opId: 'a', type: 'addModifier', args: {}, summary: 'Add modifier Cheese' },
+      { opId: 'b', type: 'updateModifier', args: {}, summary: 'Update modifier Bacon' },
     ]
     expect(opsToPendingChanges(ops)).toEqual([
-      { id: 'a', label: 'Add category Drinks' },
-      { id: 'b', label: 'Add Cola $3' },
+      { id: 'a', label: 'Add modifier Cheese' },
+      { id: 'b', label: 'Update modifier Bacon' },
     ])
   })
   it('returns [] for null/empty', () => {

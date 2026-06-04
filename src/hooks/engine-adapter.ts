@@ -15,7 +15,6 @@ export interface ThreadMessage {
 export interface PendingChange {
   id: string
   label: string
-  summary?: string
 }
 
 /**
@@ -59,6 +58,8 @@ export function blocksToReplyText(blocks: StreamingBlock[]): string | null {
 
 export function messagesToThread(messages: AgentMessage[]): ThreadMessage[] {
   return messages
-    .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content))
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+    .filter((m): m is AgentMessage & { role: 'user' | 'assistant' } =>
+      m.role === 'user' || (m.role === 'assistant' && !!m.content),
+    )
+    .map((m) => ({ role: m.role, content: m.content }))
 }
