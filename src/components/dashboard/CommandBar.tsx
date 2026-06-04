@@ -147,7 +147,7 @@ export function CommandBar({ engine, placeholder }: Props) {
                 {engine.threadMessages.map((m, i) => (
                   <Bubble key={i} role={m.role} content={m.content} />
                 ))}
-                {engine.replyText && <Bubble role="assistant" content={engine.replyText} />}
+                {engine.replyText != null && <Bubble role="assistant" content={engine.replyText} />}
               </div>
             </div>
           )}
