@@ -38,4 +38,24 @@ describe('ConfirmStrip', () => {
     render(<ConfirmStrip count={1} detail="to 1,240 subscribers" onConfirm={() => {}} onDiscard={() => {}} />);
     expect(screen.getByText('to 1,240 subscribers')).toBeTruthy();
   });
+
+  it('shows the change count by default', () => {
+    render(<ConfirmStrip count={2} onConfirm={vi.fn()} onDiscard={vi.fn()} />)
+    expect(screen.getByText('2 changes ready')).toBeTruthy()
+  })
+
+  it('shows a custom summary instead of the count when provided', () => {
+    render(
+      <ConfirmStrip
+        count={1}
+        summary="Unpublished changes"
+        label="Publish"
+        onConfirm={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Unpublished changes')).toBeTruthy()
+    expect(screen.queryByText(/change(s)? ready/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy()
+  })
 });

@@ -3,6 +3,8 @@ interface Props {
   busy?: boolean
   /** Commit-button verb. Default 'Confirm'. */
   label?: string
+  /** Replaces the "N changes ready" text when set (e.g. "Unpublished changes"). */
+  summary?: string
   /** Optional subtitle shown next to the count (e.g. audience size). */
   detail?: string
   onConfirm: () => void
@@ -14,7 +16,7 @@ interface Props {
  * staged and lets the operator apply or drop them all. Renders nothing when
  * there's nothing pending. Sits just above the CommandBar.
  */
-export function ConfirmStrip({ count, busy, label = 'Confirm', detail, onConfirm, onDiscard }: Props) {
+export function ConfirmStrip({ count, busy, label = 'Confirm', summary, detail, onConfirm, onDiscard }: Props) {
   if (count <= 0) return null
   // Simple gerund: strip a trailing 'e' before 'ing'. Correct for the labels in
   // use ('Confirm' → 'Confirming…', 'Send' → 'Sending…'). Labels that need
@@ -23,7 +25,7 @@ export function ConfirmStrip({ count, busy, label = 'Confirm', detail, onConfirm
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-white shadow-lg">
       <span className="text-xs font-medium">
-        {count} change{count === 1 ? '' : 's'} ready
+        {summary ?? `${count} change${count === 1 ? '' : 's'} ready`}
         {detail && <><span className="mx-1 font-normal text-white/80">·</span><span className="font-normal text-white/80">{detail}</span></>}
       </span>
       <div className="flex items-center gap-2">

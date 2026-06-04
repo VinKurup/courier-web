@@ -161,6 +161,7 @@ export function CommandBar({ engine, placeholder }: Props) {
                 count={pendingCount}
                 busy={engine.busy}
                 label={engine.commitLabel}
+                summary={engine.commitSummary}
                 detail={engine.commitDetail}
                 onConfirm={engine.confirm}
                 onDiscard={engine.discard}

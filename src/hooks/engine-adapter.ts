@@ -40,6 +40,8 @@ export interface EngineAdapter {
   capabilities: { attachments: boolean }
   /** Commit-button verb. Defaults to 'Confirm' in ConfirmStrip. */
   commitLabel?: string
+  /** Replaces the strip's "N changes ready" text (e.g. "Unpublished changes"). */
+  commitSummary?: string
   /** Optional subtitle next to the count, e.g. "to 1,240 subscribers". */
   commitDetail?: string
 }
