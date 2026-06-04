@@ -12,6 +12,8 @@ interface Props {
   onTweak?: () => void
   /** When true, the card renders without surrounding chat-bubble alignment. Used by the magic composer. */
   standalone?: boolean
+  /** Bar-staged proposal: dashed border, no inline action buttons (commit via ConfirmStrip). */
+  pending?: boolean
 }
 
 const RISK_FLAG_LABELS: Record<string, string> = {
@@ -39,13 +41,14 @@ export function PromoCard({
   onCancel,
   onTweak,
   standalone = false,
+  pending = false,
 }: Props) {
   const discount = formatDiscount(draft)
   const verb = draft.updateOfCouponId ? 'Update' : 'Activate'
   const verbActive = state === 'confirming' ? `${verb.replace(/e$/, '')}ing…` : verb
 
   const containerClass = standalone
-    ? 'rounded-xl border border-[var(--color-border)] bg-white p-5 shadow-sm'
+    ? `rounded-xl border bg-white p-5 shadow-sm ${pending ? 'border-dashed border-[var(--color-primary)]/50' : 'border-[var(--color-border)]'}`
     : 'flex justify-start'
   const innerClass = standalone
     ? ''
@@ -121,7 +124,7 @@ export function PromoCard({
         </p>
       )}
 
-      {(state === 'pending' || state === 'confirming') && (
+      {!pending && (state === 'pending' || state === 'confirming') && (
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
