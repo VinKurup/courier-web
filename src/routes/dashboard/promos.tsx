@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/react";
 import {
   fetchCoupons,
@@ -10,9 +10,11 @@ import {
   formatPrice,
 } from "#/lib/api";
 import type { Coupon, CouponDraft } from "#/lib/api";
-import { AgentChat } from "#/components/dashboard/AgentChat";
-import { PromoComposer } from "#/components/dashboard/PromoComposer";
 import { RequiresAdmin } from "#/components/RequiresAdmin";
+import { usePromoComposer } from "#/hooks/use-promo-composer";
+import { useOneShotEngine } from "#/hooks/use-one-shot-engine";
+import { CommandBar } from "#/components/dashboard/CommandBar";
+import { PromoCard } from "#/components/dashboard/PromoCard";
 
 export const Route = createFileRoute("/dashboard/promos")({
   component: () => (
@@ -22,59 +24,64 @@ export const Route = createFileRoute("/dashboard/promos")({
   ),
 });
 
-const PROMO_CONTEXT = `You are the promo / coupon agent. Stage coupons as drafts using CreateCouponDraft or UpdateCouponDraft. Drafts surface as a confirm card in the chat — never claim a coupon is live until the operator clicks Confirm.`;
-
-const PROMO_PROMPTS = [
-  "List my current promos",
-  "Make WELCOME20 expire end of month",
-  "Deactivate any coupon over 50% off",
-];
-
 function PromosSection() {
   const queryClient = useQueryClient();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [seedDraft, setSeedDraft] = useState<CouponDraft | null>(null);
 
   const handleDataChange = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["coupons"] });
   }, [queryClient]);
 
+  const composer = usePromoComposer({ onActivated: handleDataChange });
+  const { loadDraft } = composer;
+
+  // "Edit" on a live coupon snapshots it into a draft; surface it as the pending card.
+  useEffect(() => {
+    if (!seedDraft) return;
+    loadDraft(seedDraft);
+    setSeedDraft(null);
+  }, [seedDraft, loadDraft]);
+
+  const engine = useOneShotEngine({
+    draft: composer.draft,
+    isComposing: composer.isComposing,
+    busy: composer.state === "confirming",
+    error: composer.error?.message ?? composer.confirmError ?? null,
+    submit: composer.submit,
+    tweak: composer.tweak,
+    commit: composer.confirm,
+    discard: composer.reset,
+    toPendingChange: (d) => ({ id: d.draftId, label: d.summary || d.code }),
+  });
+
   return (
     <div className="flex-1 overflow-y-auto bg-white">
-      <div className="mx-auto max-w-4xl space-y-6 p-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
-              Offers
-            </h1>
-            <p className="text-sm text-[var(--color-muted)]">
-              Run a discount, a free item, or a buy-one-get-one. Describe it below.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-muted)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-          >
-            Advanced {">"}
-          </button>
+      <div className="mx-auto max-w-4xl space-y-6 p-6 pb-32">
+        <div>
+          <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
+            Offers
+          </h1>
+          <p className="text-sm text-[var(--color-muted)]">
+            Run a discount, a free item, or a buy-one-get-one. Describe it in the bar below.
+          </p>
         </div>
 
-        <PromoComposer
-          onActivated={handleDataChange}
-          seedDraft={seedDraft}
-          onSeedConsumed={() => setSeedDraft(null)}
-        />
+        {composer.draft && (
+          <PromoCard
+            draft={composer.draft}
+            state={composer.state}
+            errorMessage={composer.confirmError ?? undefined}
+            onConfirm={composer.confirm}
+            onCancel={composer.reset}
+            standalone
+            pending
+          />
+        )}
 
         <ExistingPromos onEdit={setSeedDraft} />
       </div>
 
-      {advancedOpen && (
-        <AdvancedAgentDrawer
-          onClose={() => setAdvancedOpen(false)}
-          onDataChange={handleDataChange}
-        />
-      )}
+      <CommandBar engine={engine} placeholder="20% off orders over $30 this weekend…" />
     </div>
   );
 }
@@ -206,56 +213,6 @@ function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function AdvancedAgentDrawer({
-  onClose,
-  onDataChange,
-}: {
-  onClose: () => void;
-  onDataChange: () => void;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/30"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="flex h-full w-full max-w-md flex-col bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3">
-          <div>
-            <h2 className="font-serif text-base font-bold text-[var(--color-primary)]">
-              Advanced chat
-            </h2>
-            <p className="text-xs text-[var(--color-muted)]">
-              For listing, bulk updates, and tricky changes. The composer is
-              faster for most offers.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[var(--color-muted)] hover:text-[var(--color-primary)]"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="flex-1 overflow-hidden">
-          <AgentChat
-            context={PROMO_CONTEXT}
-            onDataChange={onDataChange}
-            suggestedPrompts={PROMO_PROMPTS}
-            agentType="promo"
-          />
-        </div>
-      </div>
     </div>
   );
 }
