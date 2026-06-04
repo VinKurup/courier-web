@@ -109,7 +109,8 @@ function StorefrontSection() {
       : null
   const scheme = storefront?.customDomain ? 'https' : protocol
   const publicUrl = publicHost ? `${scheme}://${publicHost}` : null
-  const storefrontOrigin = publicHost ? `${scheme}://${publicHost}` : null
+  // Same value as publicUrl; named separately as the postMessage targetOrigin.
+  const storefrontOrigin = publicUrl
 
   const previewUrl = useMemo(() => {
     if (!publicHost || !previewTokenData?.token) return null
@@ -124,6 +125,12 @@ function StorefrontSection() {
     if (!win || !storefront || !storefrontOrigin) return
     win.postMessage({ type: PREVIEW_UPDATE, storefront: storefrontPreviewContent(storefront) }, storefrontOrigin)
   }, [storefront, storefrontOrigin])
+
+  // The iframe remounts when previewUrl changes (e.g. token rotation). Wait for
+  // the fresh iframe's ready handshake before pushing again.
+  useEffect(() => {
+    previewReadyRef.current = false
+  }, [previewUrl])
 
   // Re-push whenever the storefront content changes (agent turn, manual edit,
   // publish, or discard all invalidate ['storefront']).
