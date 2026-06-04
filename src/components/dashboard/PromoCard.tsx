@@ -25,8 +25,9 @@ const RISK_FLAG_LABELS: Record<string, string> = {
 }
 
 /**
- * Renders a coupon draft as a confirm card. Used by both the magic composer
- * (PromoComposer) and the agent chat (AgentChat). Server-computed risk flags
+ * Renders a coupon draft as a confirm card. Used in the promos CommandBar flow —
+ * as a read-only pending proposal (pending) above the offers list, with commit
+ * handled by the ConfirmStrip. Server-computed risk flags
  * surface as yellow chips above the action buttons — surfacing, not blocking.
  *
  * Confirm hits POST /v1/coupons/confirm with just the draftId. The operator's
