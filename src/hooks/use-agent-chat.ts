@@ -13,11 +13,12 @@ const DATA_TOOL_NAMES = new Set([
   'CreateMenuItem', 'UpdateMenuItem', 'AssignItemToCategories',
   'CreateModifierGroup', 'UpdateModifierGroup',
   'AddModifier', 'UpdateModifier', 'AttachModifierGroupToItems',
-  'UpdateRestaurant', 'SetOperatingHours', 'UpdateStorefront',
+  'UpdateRestaurant', 'SetOperatingHours',
+  'UpdateStorefront', 'UpdateStorefrontHeader', 'UpdateStorefrontFooter',
 ])
 
 /** A tool is data-modifying if it's a direct-write tool or any staged (Stage*) tool. */
-function isDataTool(name: string): boolean {
+export function isDataTool(name: string): boolean {
   return DATA_TOOL_NAMES.has(name) || name.startsWith('Stage')
 }
 
