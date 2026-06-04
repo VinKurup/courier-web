@@ -10,8 +10,11 @@ import {
   type UpdateLoyaltyProgramInput,
 } from "#/lib/api";
 import { RequiresAdmin } from "#/components/RequiresAdmin";
-import { LoyaltyComposer } from "#/components/dashboard/LoyaltyComposer";
 import { RewardCatalog } from "#/components/dashboard/RewardCatalog";
+import { useLoyaltyComposer } from "#/hooks/use-loyalty-composer";
+import { useOneShotEngine } from "#/hooks/use-one-shot-engine";
+import { CommandBar } from "#/components/dashboard/CommandBar";
+import { LoyaltyDraftCard } from "#/components/dashboard/LoyaltyDraftCard";
 
 export const Route = createFileRoute("/dashboard/loyalty")({
   component: () => (
@@ -29,21 +32,48 @@ function LoyaltySection() {
     queryClient.invalidateQueries({ queryKey: ["loyalty-rewards"] });
   }, [queryClient]);
 
+  const composer = useLoyaltyComposer({ onActivated: handleComposerActivated });
+
+  const engine = useOneShotEngine({
+    draft: composer.draft,
+    isComposing: composer.isComposing,
+    busy: composer.state === "confirming",
+    error: composer.error?.message ?? composer.confirmError ?? null,
+    submit: composer.submit,
+    tweak: composer.tweak,
+    commit: composer.confirm,
+    discard: composer.reset,
+    toPendingChange: (d) => ({ id: d.draftId, label: d.name }),
+  });
+
   return (
     <div className="flex-1 overflow-y-auto bg-white">
-      <div className="mx-auto max-w-3xl space-y-6 p-6">
+      <div className="mx-auto max-w-3xl space-y-6 p-6 pb-32">
         <div>
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">
             Rewards
           </h1>
           <p className="text-sm text-[var(--color-muted)]">
-            Keep your regulars coming back. Describe your rewards program in plain English, or set it up below.
+            Keep your regulars coming back. Describe your rewards program in the bar below, or set it up directly.
           </p>
         </div>
-        <LoyaltyComposer onActivated={handleComposerActivated} />
+
+        {composer.draft && (
+          <LoyaltyDraftCard
+            draft={composer.draft}
+            state={composer.state}
+            errorMessage={composer.confirmError ?? undefined}
+            onConfirm={composer.confirm}
+            onCancel={composer.reset}
+            pending
+          />
+        )}
+
         <ProgramForm />
         <RewardCatalog />
       </div>
+
+      <CommandBar engine={engine} placeholder="1 point per dollar, 100 points for $5 off…" />
     </div>
   );
 }

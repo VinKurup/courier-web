@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/react'
 import { fetchMyRestaurants, fetchMenu, formatPrice, updateMenuItemStatus, reorderCategories, reorderCategoryItems } from '#/lib/api'
 import type { MenuCategory } from '#/lib/api'
 import { CommandBar } from '#/components/dashboard/CommandBar'
+import { useAgenticEngine } from '#/hooks/use-agentic-engine'
 import { useMenuChangeSet } from '#/hooks/use-menu-change-set'
 import { applyChangeSetOverlay, type MenuOverlay, type PendingCreate, type PendingEdit } from '#/lib/menu-overlay'
 import { RequiresAdmin } from '#/components/RequiresAdmin'
@@ -68,6 +69,12 @@ function MenuSection() {
 
   const { changeSet } = useMenuChangeSet(restaurant?.id)
   const overlay = applyChangeSetOverlay(categories ?? [], changeSet)
+
+  const menuEngine = useAgenticEngine({
+    agentType: 'menu',
+    restaurantId: restaurant?.id ?? '',
+    context: `Restaurant ID: ${restaurant?.id ?? ''}\n\n${MENU_CONTEXT}`,
+  })
 
   const handleDataChange = useCallback(() => {
     if (restaurant) {
@@ -141,7 +148,7 @@ function MenuSection() {
           onReorderItems={handleReorderItems}
         />
       </div>
-      <CommandBar restaurantId={restaurant.id} context={`Restaurant ID: ${restaurant.id}\n\n${MENU_CONTEXT}`} />
+      <CommandBar engine={menuEngine} placeholder="Add a Margherita pizza, $14…" />
     </div>
   )
 }

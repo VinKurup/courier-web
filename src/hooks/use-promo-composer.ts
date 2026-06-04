@@ -94,6 +94,10 @@ export function usePromoComposer(opts?: { onActivated?: () => void }) {
       await confirmCouponDraft(draft.draftId, token)
       setState('confirmed')
       opts?.onActivated?.()
+      // Clear the draft so the pending card + ConfirmStrip both vanish once the
+      // coupon is live (it now appears in the offers list). On error we keep the
+      // draft so the operator can retry from the strip.
+      setDraft(null)
     } catch (e) {
       setState('error')
       setConfirmError(e instanceof Error ? e.message : 'Failed to publish')

@@ -28,4 +28,14 @@ describe('ConfirmStrip', () => {
     render(<ConfirmStrip count={2} busy onConfirm={() => {}} onDiscard={() => {}} />);
     expect(screen.getByRole('button', { name: 'Confirming…' })).toHaveProperty('disabled', true);
   });
+
+  it('uses a custom label and busy verb', () => {
+    render(<ConfirmStrip count={1} label="Send" busy onConfirm={() => {}} onDiscard={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Sending…' })).toHaveProperty('disabled', true);
+  });
+
+  it('renders a detail subtitle when provided', () => {
+    render(<ConfirmStrip count={1} detail="to 1,240 subscribers" onConfirm={() => {}} onDiscard={() => {}} />);
+    expect(screen.getByText('to 1,240 subscribers')).toBeTruthy();
+  });
 });

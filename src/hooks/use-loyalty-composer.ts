@@ -75,6 +75,9 @@ export function useLoyaltyComposer(opts?: { onActivated?: () => void }) {
       await confirmLoyaltyDraft(draft.draftId, token)
       setState('confirmed')
       opts?.onActivated?.()
+      // Clear the draft so the pending card + ConfirmStrip both vanish once the
+      // program is live. On error we keep the draft so the operator can retry.
+      setDraft(null)
     } catch (e) {
       setState('error')
       setConfirmError(e instanceof Error ? e.message : 'Failed to apply')

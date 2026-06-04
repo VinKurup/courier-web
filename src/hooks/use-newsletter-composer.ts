@@ -82,6 +82,9 @@ export function useNewsletterComposer(opts?: { onSent?: (recipientCount: number)
       const result = await sendNewsletter(draft.draftId, token)
       setState('sent')
       opts?.onSent?.(result.recipientCount)
+      // Clear the draft so the preview + ConfirmStrip vanish once sent; the
+      // "sent" banner (keyed on state) shows instead. On error we keep the draft.
+      setDraft(null)
     } catch (e) {
       setState('error')
       setSendError(e instanceof Error ? e.message : 'Failed to send')

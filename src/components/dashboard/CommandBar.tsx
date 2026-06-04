@@ -1,46 +1,32 @@
 import { useState, useRef, useEffect } from 'react'
 import { useAuth } from '@clerk/react'
-import { useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
-import { useAgentChat } from '#/hooks/use-agent-chat'
-import { useMenuChangeSet } from '#/hooks/use-menu-change-set'
 import { ConfirmStrip } from './ConfirmStrip'
 import { AssetPickerModal } from '#/components/storefront/AssetPickerModal'
 import type { StorefrontAsset, StorefrontImagePayload } from '#/lib/api'
+import type { Attachment, EngineAdapter } from '#/hooks/engine-adapter'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
-interface Attachment {
-  url: string
-  kind: 'pdf' | 'image'
-  filename: string
-}
-
 interface Props {
-  restaurantId: string
-  context: string
+  engine: EngineAdapter
+  placeholder?: string
 }
 
 /**
- * Bottom-docked command bar for the menu page. Type an instruction → the menu
- * agent stages changes → they appear as pending rows above and in the confirm
- * strip. The conversation is tucked: collapsed by default, expands upward.
+ * Bottom-docked, engine-agnostic command bar. It renders an injected
+ * EngineAdapter's state (status line, reply bubble, tucked thread, confirm
+ * strip) and forwards user intent. The agentic engine (menu/storefront) and the
+ * one-shot engine (promos/loyalty/newsletters) both implement EngineAdapter.
  *
- * Also supports image/PDF upload (paperclip), gallery selection, and paste so
- * operators can hand the agent a menu photo or PDF for ingestion.
+ * Attach/gallery/paste are offered only when engine.capabilities.attachments is
+ * true. The thread expand affordance is offered only when engine.expandable.
  */
-export function CommandBar({ restaurantId, context }: Props) {
+export function CommandBar({ engine, placeholder }: Props) {
   const { getToken } = useAuth()
-  const queryClient = useQueryClient()
-  const { messages, streamingBlocks, isStreaming, error, sendMessage } = useAgentChat({
-    agentType: 'menu',
-    onStreamEnd: () => {
-      queryClient.invalidateQueries({ queryKey: ['menu-change-set'] })
-      queryClient.invalidateQueries({ queryKey: ['menu', restaurantId] })
-    },
-  })
-  const { changeSet, confirm, discard, isMutating } = useMenuChangeSet(restaurantId)
-  const pendingCount = changeSet?.ops.length ?? 0
+  const attachmentsEnabled = engine.capabilities.attachments
+  const working = engine.status === 'working'
+  const pendingCount = engine.pendingChanges.length
 
   const [input, setInput] = useState('')
   const [expanded, setExpanded] = useState(false)
@@ -52,34 +38,20 @@ export function CommandBar({ restaurantId, context }: Props) {
   const threadRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const hasThread = engine.expandable && (engine.threadMessages.length > 0 || engine.replyText != null)
+
   useEffect(() => {
     if (expanded && threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight
-  }, [messages, streamingBlocks, expanded])
-
-  const hasThread = messages.length > 0 || streamingBlocks.length > 0
-  const streamingText = streamingBlocks.filter((b) => b.type === 'text').map((b) => (b.type === 'text' ? b.content : '')).join('')
-  const statusLabel = isStreaming ? 'Working…' : null
-
-  // Attachments are surfaced to the agent as a marker block appended to the
-  // user's message. The agent's system prompt teaches it to read these and
-  // route to the right IngestMenuFrom* tool.
-  const buildMessageWithAttachments = (text: string): string => {
-    if (attachments.length === 0) return text
-    const lines = attachments.map(
-      (a) => `[Attached ${a.kind}: ${a.filename} — ${a.url}]`,
-    )
-    return text ? `${text}\n\n${lines.join('\n')}` : lines.join('\n')
-  }
+  }, [engine.threadMessages, engine.replyText, expanded])
 
   const handleSend = () => {
     const text = input.trim()
-    if ((!text && attachments.length === 0) || isStreaming) return
-    const final = buildMessageWithAttachments(text)
+    if ((!text && attachments.length === 0) || working) return
     setInput('')
     setAttachments([])
     setAttachError(null)
-    setExpanded(true) // chatting opens the thread so current + prior messages are visible
-    sendMessage(final, context)
+    if (engine.expandable) setExpanded(true)
+    engine.submit(text, attachments)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -121,7 +93,6 @@ export function CommandBar({ restaurantId, context }: Props) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) void handleAttachFile(file)
-    // Reset so the same file can be picked again later.
     e.target.value = ''
   }
 
@@ -139,8 +110,8 @@ export function CommandBar({ restaurantId, context }: Props) {
     setAttachError(null)
   }
 
-  // Paste support: if the clipboard contains an image, attach it directly.
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!attachmentsEnabled) return
     const items = e.clipboardData.items
     let foundImage = false
     for (let i = 0; i < items.length; i++) {
@@ -158,143 +129,146 @@ export function CommandBar({ restaurantId, context }: Props) {
 
   return (
     <>
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-4">
-      <div className="pointer-events-auto w-full max-w-3xl">
-        {/* Tucked thread (expanded) */}
-        {expanded && hasThread && (
-          <div
-            ref={threadRef}
-            className="mb-2 max-h-[50vh] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-2xl ring-1 ring-black/5"
-          >
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">Conversation</span>
-              <button type="button" onClick={() => setExpanded(false)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]">
-                Collapse ▾
-              </button>
+      {/* Offset by the dashboard sidebar (w-56) so the bar centers within the
+          page content area, not the full viewport. */}
+      <div className="pointer-events-none fixed bottom-0 left-56 right-0 z-30 flex justify-center px-4 pb-4">
+        <div className="pointer-events-auto w-full max-w-3xl">
+          {/* Tucked thread (expanded) */}
+          {expanded && hasThread && (
+            <div
+              ref={threadRef}
+              className="mb-2 max-h-[50vh] overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-2xl ring-1 ring-black/5"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-wide text-[var(--color-muted)]">Conversation</span>
+                <button type="button" onClick={() => setExpanded(false)} className="text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)]">
+                  Collapse ▾
+                </button>
+              </div>
+              <div className="space-y-2">
+                {engine.threadMessages.map((m, i) => (
+                  <Bubble key={i} role={m.role} content={m.content} />
+                ))}
+                {engine.replyText != null && <Bubble role="assistant" content={engine.replyText} />}
+              </div>
             </div>
-            <div className="space-y-2">
-              {messages.filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content)).map((m, i) => (
-                <Bubble key={i} role={m.role as 'user' | 'assistant'} content={m.content} />
+          )}
+
+          {/* Confirm strip */}
+          {pendingCount > 0 && (
+            <div className="mb-2">
+              <ConfirmStrip
+                count={pendingCount}
+                busy={engine.busy}
+                label={engine.commitLabel}
+                detail={engine.commitDetail}
+                onConfirm={engine.confirm}
+                onDiscard={engine.discard}
+              />
+            </div>
+          )}
+
+          {engine.error && (
+            <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 shadow">{engine.error}</div>
+          )}
+
+          {attachError && (
+            <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 shadow">{attachError}</div>
+          )}
+
+          {/* Attachment chips */}
+          {attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5 px-1">
+              {attachments.map((a, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-white px-2 py-0.5 text-xs text-[var(--color-primary)] shadow-sm"
+                >
+                  <span className="font-mono text-[10px] uppercase text-[var(--color-muted)]">{a.kind}</span>
+                  <span className="max-w-[160px] truncate">{a.filename}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(i)}
+                    className="text-[var(--color-muted)] hover:text-red-600"
+                    aria-label={`Remove ${a.filename}`}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
-              {streamingText && <Bubble role="assistant" content={streamingText} />}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Confirm strip */}
-        {pendingCount > 0 && (
-          <div className="mb-2">
-            <ConfirmStrip
-              count={pendingCount}
-              busy={isMutating}
-              onConfirm={() => confirm()}
-              onDiscard={() => discard()}
-            />
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 shadow">{error}</div>
-        )}
-
-        {/* Attach error */}
-        {attachError && (
-          <div className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 shadow">{attachError}</div>
-        )}
-
-        {/* Attachment chips */}
-        {attachments.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5 px-1">
-            {attachments.map((a, i) => (
-              <span
-                key={i}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-white px-2 py-0.5 text-xs text-[var(--color-primary)] shadow-sm"
-              >
-                <span className="font-mono text-[10px] uppercase text-[var(--color-muted)]">{a.kind}</span>
-                <span className="max-w-[160px] truncate">{a.filename}</span>
+          {/* The bar */}
+          <div className="flex items-center gap-2 rounded-full border border-[var(--color-primary)] bg-white px-2 py-1.5 shadow-lg">
+            {attachmentsEnabled && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
                 <button
                   type="button"
-                  onClick={() => removeAttachment(i)}
-                  className="text-[var(--color-muted)] hover:text-red-600"
-                  aria-label={`Remove ${a.filename}`}
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={working || uploading}
+                  title="Attach a PDF or photo of your menu"
+                  aria-label="Attach file"
+                  className="shrink-0 rounded-full p-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)] disabled:opacity-50"
                 >
-                  ×
+                  {uploading ? (
+                    <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-muted)] border-t-transparent" />
+                  ) : (
+                    <PaperclipIcon />
+                  )}
                 </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* The bar */}
-        <div className="flex items-center gap-2 rounded-full border border-[var(--color-primary)] bg-white px-2 py-1.5 shadow-lg">
-          {/* Hidden file input */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          {/* Paperclip button */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isStreaming || uploading}
-            title="Attach a PDF or photo of your menu"
-            aria-label="Attach file"
-            className="shrink-0 rounded-full p-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)] disabled:opacity-50"
-          >
-            {uploading ? (
-              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-muted)] border-t-transparent" />
-            ) : (
-              <PaperclipIcon />
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  disabled={working || uploading}
+                  title="Pick an image from your library"
+                  aria-label="Pick from library"
+                  className="shrink-0 rounded-full p-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)] disabled:opacity-50"
+                >
+                  <GalleryIcon />
+                </button>
+              </>
             )}
-          </button>
-          {/* Gallery button */}
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            disabled={isStreaming || uploading}
-            title="Pick an image from your library"
-            aria-label="Pick from library"
-            className="shrink-0 rounded-full p-1.5 text-[var(--color-muted)] transition hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)] disabled:opacity-50"
-          >
-            <GalleryIcon />
-          </button>
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            disabled={isStreaming}
-            placeholder={statusLabel ?? (attachments.length > 0 ? 'Add a note (optional)…' : 'Add a Margherita pizza, $14…')}
-            className="flex-1 resize-none bg-transparent px-3 py-1.5 text-sm focus:outline-none disabled:opacity-60"
-          />
-          {hasThread && (
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              disabled={working}
+              placeholder={working ? 'Working…' : (placeholder ?? 'Type a command…')}
+              className="flex-1 resize-none bg-transparent px-3 py-1.5 text-sm focus:outline-none disabled:opacity-60"
+            />
+            {hasThread && (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                aria-label={expanded ? 'Collapse conversation' : 'Expand conversation'}
+                className="shrink-0 rounded-full bg-[var(--color-surface)] px-2.5 py-1 text-sm font-semibold leading-none text-[var(--color-primary)] transition hover:bg-[var(--color-border)]"
+              >
+                {expanded ? '▾' : '▴'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setExpanded((v) => !v)}
-              aria-label={expanded ? 'Collapse conversation' : 'Expand conversation'}
-              className="shrink-0 rounded-full bg-[var(--color-surface)] px-2.5 py-1 text-sm font-semibold leading-none text-[var(--color-primary)] transition hover:bg-[var(--color-border)]"
+              onClick={handleSend}
+              disabled={working || (!input.trim() && attachments.length === 0)}
+              className="shrink-0 rounded-full bg-[var(--color-primary)] px-4 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-50"
             >
-              {expanded ? '▾' : '▴'}
+              {working ? '…' : 'Send'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={isStreaming || (!input.trim() && attachments.length === 0)}
-            className="shrink-0 rounded-full bg-[var(--color-primary)] px-4 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-50"
-          >
-            {isStreaming ? '…' : 'Send'}
-          </button>
+          </div>
         </div>
       </div>
-    </div>
 
-      {/* Rendered OUTSIDE the pointer-events-none bar wrapper so its backdrop/close are clickable. */}
       {pickerOpen && (
         <AssetPickerModal
           kind="IMAGE"

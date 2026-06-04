@@ -12,6 +12,8 @@ interface Props {
   onTweak?: () => void
   /** When true, the card renders without surrounding chat-bubble alignment. Used by the magic composer. */
   standalone?: boolean
+  /** Bar-staged proposal: dashed border, no inline action buttons (commit via ConfirmStrip). */
+  pending?: boolean
 }
 
 const RISK_FLAG_LABELS: Record<string, string> = {
@@ -23,8 +25,9 @@ const RISK_FLAG_LABELS: Record<string, string> = {
 }
 
 /**
- * Renders a coupon draft as a confirm card. Used by both the magic composer
- * (PromoComposer) and the agent chat (AgentChat). Server-computed risk flags
+ * Renders a coupon draft as a confirm card. Used in the promos CommandBar flow —
+ * as a read-only pending proposal (pending) above the offers list, with commit
+ * handled by the ConfirmStrip. Server-computed risk flags
  * surface as yellow chips above the action buttons — surfacing, not blocking.
  *
  * Confirm hits POST /v1/coupons/confirm with just the draftId. The operator's
@@ -39,13 +42,14 @@ export function PromoCard({
   onCancel,
   onTweak,
   standalone = false,
+  pending = false,
 }: Props) {
   const discount = formatDiscount(draft)
   const verb = draft.updateOfCouponId ? 'Update' : 'Activate'
   const verbActive = state === 'confirming' ? `${verb.replace(/e$/, '')}ing…` : verb
 
   const containerClass = standalone
-    ? 'rounded-xl border border-[var(--color-border)] bg-white p-5 shadow-sm'
+    ? `rounded-xl border bg-white p-5 shadow-sm ${pending ? 'border-dashed border-[var(--color-primary)]/50' : 'border-[var(--color-border)]'}`
     : 'flex justify-start'
   const innerClass = standalone
     ? ''
@@ -107,21 +111,21 @@ export function PromoCard({
         </div>
       )}
 
-      {state === 'confirmed' && (
+      {!pending && state === 'confirmed' && (
         <p className="mt-3 text-xs font-medium text-emerald-700">✓ Published</p>
       )}
-      {state === 'cancelled' && (
+      {!pending && state === 'cancelled' && (
         <p className="mt-3 text-xs text-[var(--color-muted)]">
           Cancelled — re-prompt if you change your mind.
         </p>
       )}
-      {state === 'error' && (
+      {!pending && state === 'error' && (
         <p className="mt-3 text-xs text-red-600">
           {errorMessage ?? 'Failed to confirm. Drafts expire after 10 minutes — re-prompt to get a fresh one.'}
         </p>
       )}
 
-      {(state === 'pending' || state === 'confirming') && (
+      {!pending && (state === 'pending' || state === 'confirming') && (
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
