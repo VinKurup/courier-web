@@ -5,7 +5,7 @@ import { blocksToReplyText, messagesToThread, opsToPendingChanges } from './engi
 import type { Attachment, EngineAdapter } from './engine-adapter'
 
 interface Options {
-  agentType: 'menu' | 'storefront'
+  agentType: 'menu'
   restaurantId: string
   context: string
 }
