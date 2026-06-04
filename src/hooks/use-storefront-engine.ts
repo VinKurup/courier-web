@@ -29,9 +29,10 @@ export function useStorefrontEngine({ hasDraft, context }: Options): EngineAdapt
 
   const { messages, streamingBlocks, isStreaming, error, sendMessage } = useAgentChat({
     agentType: 'storefront',
-    // Per-tool: refresh the storefront + assets queries. The page's push effect
-    // watches ['storefront'] and forwards the new draft into the preview iframe.
-    onDataChange: () => {
+    // Once per turn (debounced): refresh the storefront + assets queries. The
+    // page's push effect watches ['storefront'] and forwards the new draft into
+    // the preview iframe.
+    onStreamEnd: () => {
       queryClient.invalidateQueries({ queryKey: ['storefront'] })
       queryClient.invalidateQueries({ queryKey: ['storefront-assets'] })
     },

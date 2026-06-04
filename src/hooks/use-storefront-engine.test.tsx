@@ -25,9 +25,13 @@ vi.mock('./use-agent-chat', () => ({
 
 import { useStorefrontEngine, storefrontPendingChanges } from './use-storefront-engine'
 
-function wrapper({ children }: { children: ReactNode }) {
+function makeWrapper() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  )
+  return { wrapper, invalidateSpy }
 }
 
 describe('storefrontPendingChanges', () => {
@@ -48,6 +52,7 @@ describe('useStorefrontEngine', () => {
   })
 
   it('exposes the publish commit surface and draft pending change', () => {
+    const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useStorefrontEngine({ hasDraft: true, context: 'ctx' }), { wrapper })
     expect(result.current.commitLabel).toBe('Publish')
     expect(result.current.commitSummary).toBe('Unpublished changes')
@@ -56,15 +61,19 @@ describe('useStorefrontEngine', () => {
     expect(result.current.pendingChanges).toHaveLength(1)
   })
 
-  it('confirm() publishes the draft', async () => {
+  it('confirm() publishes the draft and refreshes the storefront', async () => {
+    const { wrapper, invalidateSpy } = makeWrapper()
     const { result } = renderHook(() => useStorefrontEngine({ hasDraft: true, context: 'ctx' }), { wrapper })
     act(() => result.current.confirm())
     await waitFor(() => expect(publishStorefront).toHaveBeenCalledWith('test-token'))
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['storefront'] }))
   })
 
-  it('discard() drops the draft', async () => {
+  it('discard() drops the draft and refreshes the storefront', async () => {
+    const { wrapper, invalidateSpy } = makeWrapper()
     const { result } = renderHook(() => useStorefrontEngine({ hasDraft: true, context: 'ctx' }), { wrapper })
     act(() => result.current.discard())
     await waitFor(() => expect(discardStorefrontDraft).toHaveBeenCalledWith('test-token'))
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['storefront'] }))
   })
 })
