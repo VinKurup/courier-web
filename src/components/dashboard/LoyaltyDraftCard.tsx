@@ -69,11 +69,11 @@ export function LoyaltyDraftCard({ draft, state, errorMessage, onConfirm, onCanc
         </div>
       )}
 
-      {state === 'confirmed' && <p className="mt-3 text-xs font-medium text-emerald-700">✓ Applied</p>}
-      {state === 'cancelled' && (
+      {!pending && state === 'confirmed' && <p className="mt-3 text-xs font-medium text-emerald-700">✓ Applied</p>}
+      {!pending && state === 'cancelled' && (
         <p className="mt-3 text-xs text-[var(--color-muted)]">Cancelled — re-prompt to try again.</p>
       )}
-      {state === 'error' && (
+      {!pending && state === 'error' && (
         <p className="mt-3 text-xs text-red-600">
           {errorMessage ?? 'Failed to apply. Drafts expire after 10 minutes — re-prompt to get a fresh one.'}
         </p>

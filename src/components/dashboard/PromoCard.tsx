@@ -111,15 +111,15 @@ export function PromoCard({
         </div>
       )}
 
-      {state === 'confirmed' && (
+      {!pending && state === 'confirmed' && (
         <p className="mt-3 text-xs font-medium text-emerald-700">✓ Published</p>
       )}
-      {state === 'cancelled' && (
+      {!pending && state === 'cancelled' && (
         <p className="mt-3 text-xs text-[var(--color-muted)]">
           Cancelled — re-prompt if you change your mind.
         </p>
       )}
-      {state === 'error' && (
+      {!pending && state === 'error' && (
         <p className="mt-3 text-xs text-red-600">
           {errorMessage ?? 'Failed to confirm. Drafts expire after 10 minutes — re-prompt to get a fresh one.'}
         </p>
