@@ -16,6 +16,9 @@ interface Props {
  */
 export function ConfirmStrip({ count, busy, label = 'Confirm', detail, onConfirm, onDiscard }: Props) {
   if (count <= 0) return null
+  // Simple gerund: strip a trailing 'e' before 'ing'. Correct for the labels in
+  // use ('Confirm' → 'Confirming…', 'Send' → 'Sending…'). Labels that need
+  // consonant doubling (e.g. 'Submit') would need an explicit override here.
   const busyLabel = `${label.replace(/e$/, '')}ing…`
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-white shadow-lg">
