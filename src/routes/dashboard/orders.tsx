@@ -1013,6 +1013,7 @@ function RefundModal({ order, onClose, onRefunded }: RefundModalProps) {
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const idempotencyKey = useRef(crypto.randomUUID())
 
   const amountCents = Math.round((parseFloat(amountDollars) || 0) * 100)
   const isFull = amountCents === maxRefundable
@@ -1028,6 +1029,7 @@ function RefundModal({ order, onClose, onRefunded }: RefundModalProps) {
       const updated = await refundOrder(order.id, token, {
         amountInCents: isFull ? undefined : amountCents,
         reason: reason.trim() || undefined,
+        idempotencyKey: idempotencyKey.current,
       })
       onRefunded(updated)
     } catch (err) {

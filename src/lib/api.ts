@@ -1054,7 +1054,7 @@ export async function updateOrderItem(
 export async function refundOrder(
   orderId: string,
   token: string,
-  body: { amountInCents?: number; reason?: string } = {},
+  body: { amountInCents?: number; reason?: string; idempotencyKey?: string } = {},
 ): Promise<Order> {
   const res = await fetch(`${API_URL}/v1/payments/orders/${orderId}/refund`, {
     method: 'POST',
