@@ -1,4 +1,4 @@
-import { formatPrice, type Order, type Restaurant } from '#/lib/api'
+import { formatPrice, rewardItemId, type Order, type Restaurant } from '#/lib/api'
 
 // The pilot printer (Epson TM-T88VII) and virtually every kitchen thermal
 // printer use an 80mm roll. Nothing here is model-specific: we render an HTML
@@ -33,9 +33,11 @@ function formatWhen(iso: string, timezone: string): string {
 }
 
 function itemRows(order: Order): string {
+  const rewardLineId = rewardItemId(order)
   return order.items
     .map((item) => {
-      const main = `<tr><td class="qty">${item.quantity}×</td><td>${esc(item.name)}</td><td class="r">${formatPrice(
+      const tag = item.id === rewardLineId ? ' <span class="reward">★ REWARD</span>' : ''
+      const main = `<tr><td class="qty">${item.quantity}×</td><td>${esc(item.name)}${tag}</td><td class="r">${formatPrice(
         item.totalInCents,
       )}</td></tr>`
       const mods = (item.modifiers ?? [])
@@ -68,6 +70,11 @@ function totalsRows(order: Order): string {
   if (order.discountInCents > 0) {
     const code = order.couponUsages?.[0]?.coupon?.code
     rows.push(totalRow(code ? `Discount (${esc(code)})` : 'Discount', `–${formatPrice(order.discountInCents)}`))
+  }
+  // Loyalty redemption rides as a $0 line, so it doesn't move the dollar total —
+  // this row tells the prep station why an item shows $0.
+  if (order.loyaltyPointsSpent && order.loyaltyPointsSpent > 0) {
+    rows.push(totalRow('Reward', `★ ${order.loyaltyPointsSpent} pts`))
   }
   rows.push(totalRow('TOTAL', formatPrice(order.totalInCents), { strong: true }))
   if (order.refundedInCents > 0)
@@ -128,6 +135,7 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
   td.r { text-align: right; white-space: nowrap; padding-left: 6px; font-variant-numeric: tabular-nums; }
   td.qty { white-space: nowrap; padding-right: 6px; }
   td.note { font-style: italic; padding-bottom: 2px; }
+  .reward { font-weight: 700; white-space: nowrap; }
   tr.big td { font-size: 14px; font-weight: 700; padding-top: 3px; }
   .foot { margin-top: 10px; text-align: center; }
   .cut { height: 14mm; }

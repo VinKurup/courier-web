@@ -396,6 +396,9 @@ export interface OrderItem {
   totalInCents: number
   notes?: string
   modifiers?: OrderItemModifier[]
+  /** The catalog item this line came from. Used to pinpoint a redeemed reward
+      line; null when the menu item was later deleted. */
+  menuItemId?: string | null
 }
 
 export interface Order {
@@ -431,6 +434,35 @@ export interface Order {
   courierExternalId?: string
   items: OrderItem[]
   couponUsages?: CouponUsageSummary[]
+  /** Loyalty reward redeemed on this order, if any. The reward's menu item is
+      added as a $0 line; these fields explain that line to the operator. */
+  loyaltyRewardId?: string | null
+  loyaltyPointsSpent?: number
+  loyaltyReward?: { menuItemId: string | null } | null
+}
+
+/**
+ * Identify the order line that is a redeemed loyalty reward (a $0 line the
+ * platform added when the shopper spent points), so the dashboard and receipt
+ * can tag it. Returns the OrderItem id, or undefined when nothing was redeemed.
+ *
+ * Matches the reward's menu item among the $0 lines, so a customer who also
+ * *paid* for the same item (a non-$0 line) doesn't get the wrong line tagged.
+ * If the reward's menu item was deleted (menuItemId null) we fall back to the
+ * sole $0 line; if that's ambiguous we tag nothing and rely on the order-level
+ * badge + points line instead.
+ */
+export function rewardItemId(order: Order): string | undefined {
+  if (!order.loyaltyPointsSpent || order.loyaltyPointsSpent <= 0) return undefined
+  const zeroLines = order.items.filter((i) => i.totalInCents === 0)
+  if (zeroLines.length === 0) return undefined
+
+  const rewardMenuItemId = order.loyaltyReward?.menuItemId
+  if (rewardMenuItemId) {
+    const match = zeroLines.find((i) => i.menuItemId === rewardMenuItemId)
+    if (match) return match.id
+  }
+  return zeroLines.length === 1 ? zeroLines[0].id : undefined
 }
 
 export interface CouponUsageSummary {

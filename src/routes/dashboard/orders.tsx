@@ -13,6 +13,7 @@ import {
   markOrderReady,
   refundOrder,
   removeOrderItem,
+  rewardItemId,
   updateOrderItem,
   type Order,
   type OrderEventRow,
@@ -612,6 +613,11 @@ function OrderCard({
 
   const now = useNow()
   const itemsSummary = formatItemsSummary(order.items)
+  // Loyalty redemption: the platform adds the reward as a $0 line and leaves the
+  // dollar total untouched, so without these cues a $0 item looks like a bug.
+  const pointsSpent = order.loyaltyPointsSpent ?? 0
+  const redeemed = pointsSpent > 0
+  const rewardLineId = rewardItemId(order)
   const ageMin = (now - new Date(order.createdAt).getTime()) / 60_000
   const needsAction = READY_BUTTON_STATUSES.has(order.status)
   // Ambient urgency — only on orders the owner still has to act on.
@@ -657,6 +663,14 @@ function OrderCard({
                   className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-800"
                 >
                   {order.couponUsages?.[0]?.coupon?.code ?? 'Offer'}
+                </span>
+              )}
+              {redeemed && (
+                <span
+                  title={`Loyalty reward redeemed · ${pointsSpent} pts`}
+                  className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
+                >
+                  ★ Reward
                 </span>
               )}
             </div>
@@ -750,6 +764,11 @@ function OrderCard({
                     <span className="text-[var(--color-primary)]">
                       {item.quantity}x {item.name}
                     </span>
+                    {item.id === rewardLineId && (
+                      <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                        ★ Reward
+                      </span>
+                    )}
                     {item.modifiers && item.modifiers.length > 0 && (
                       <ul className="mt-0.5 space-y-0.5">
                         {item.modifiers.map((mod) => (
@@ -810,6 +829,12 @@ function OrderCard({
                   )}
                 </span>
                 <span>–{formatPrice(order.discountInCents)}</span>
+              </div>
+            )}
+            {redeemed && (
+              <div className="flex justify-between text-amber-700">
+                <span>Loyalty reward</span>
+                <span>★ –{pointsSpent} pts</span>
               </div>
             )}
             <div className="flex justify-between font-semibold text-[var(--color-primary)]">
