@@ -2206,3 +2206,71 @@ export async function listNewsletters(token: string): Promise<NewsletterListItem
   if (!res.ok) throw new Error('Failed to list newsletters')
   return res.json()
 }
+
+// ─── Content engine (power cockpit) ─────────────────────────────────────────
+
+export interface ContentCycleRow {
+  id: string
+  organizationId: string
+  restaurantName: string
+  status: string
+  templateId: string
+  angle: string | null
+  caption: string | null
+  hashtags: string[]
+  askMessage: string | null
+  textParams: Record<string, string> | null
+  finalVideoUrl: string | null
+  postedPlatform: string | null
+  postedUrl: string | null
+  viewsDay7: number | null
+  createdAt: string
+}
+
+export interface ContentClipRow {
+  id: string
+  url: string
+  tags: string[]
+  durationSeconds: number | null
+  timesUsed: number
+}
+
+export interface ContentCycleDetail extends ContentCycleRow {
+  clips: ContentClipRow[]
+  requests: Array<{ id: string; slotId: string; description: string; targetSeconds: number; fulfilledByClipId: string | null }>
+  decision: { candidates: Array<{ angle: string; score: number; reason: string }> | null; rejectionReason: string | null } | null
+}
+
+async function contentFetch<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}/v1/content/admin${path}`, {
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    ...init,
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(body || `Request failed (${res.status})`)
+  }
+  return res.json()
+}
+
+export const fetchContentCycles = (token: string, status?: string) =>
+  contentFetch<ContentCycleRow[]>(`/cycles${status ? `?status=${status}` : ''}`, token)
+export const fetchContentCycleDetail = (token: string, id: string) =>
+  contentFetch<ContentCycleDetail>(`/cycles/${id}/detail`, token)
+export const approveContentCycle = (token: string, id: string) =>
+  contentFetch<{ status: string; uploadUrl?: string; askMessage?: string }>(`/cycles/${id}/approve`, token, { method: 'POST' })
+export const skipContentCycle = (token: string, id: string, reason: string) =>
+  contentFetch(`/cycles/${id}/skip`, token, { method: 'POST', body: JSON.stringify({ reason }) })
+export const regenerateContentCycle = (token: string, id: string) =>
+  contentFetch<{ ok: boolean; cycleId?: string; reason?: string }>(`/cycles/${id}/regenerate`, token, { method: 'POST' })
+export const updateContentCycleText = (token: string, id: string, body: { caption?: string; textParams?: Record<string, string> }) =>
+  contentFetch(`/cycles/${id}/text`, token, { method: 'PATCH', body: JSON.stringify(body) })
+export const rerenderContentCycle = (token: string, id: string) =>
+  contentFetch(`/cycles/${id}/rerender`, token, { method: 'POST' })
+export const markContentCyclePosted = (token: string, id: string, body: { platform: string; url?: string }) =>
+  contentFetch(`/cycles/${id}/mark-posted`, token, { method: 'POST', body: JSON.stringify(body) })
+export const setContentCycleViews = (token: string, id: string, viewsDay7: number) =>
+  contentFetch(`/cycles/${id}/views`, token, { method: 'PATCH', body: JSON.stringify({ viewsDay7 }) })
+export const updateContentClipTags = (token: string, clipId: string, tags: string[]) =>
+  contentFetch(`/clips/${clipId}/tags`, token, { method: 'PATCH', body: JSON.stringify({ tags }) })
+export const triggerContentTick = (token: string) => contentFetch(`/tick`, token, { method: 'POST' })

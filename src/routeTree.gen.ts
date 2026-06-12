@@ -17,6 +17,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PowerIndexRouteImport } from './routes/power/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
+import { Route as PowerContentRouteImport } from './routes/power/content'
 import { Route as PowerOrgIdRouteImport } from './routes/power/$orgId'
 import { Route as DashboardTeamRouteImport } from './routes/dashboard/team'
 import { Route as DashboardStorefrontRouteImport } from './routes/dashboard/storefront'
@@ -30,6 +31,7 @@ import { Route as DashboardLoyaltyRouteImport } from './routes/dashboard/loyalty
 import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing'
 import { Route as DashboardSettingsRouteRouteImport } from './routes/dashboard/settings/route'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard/settings/index'
+import { Route as PowerContentCycleIdRouteImport } from './routes/power/content.$cycleId'
 import { Route as DashboardSettingsWebAddressRouteImport } from './routes/dashboard/settings/web-address'
 import { Route as DashboardSettingsRestaurantRouteImport } from './routes/dashboard/settings/restaurant'
 import { Route as DashboardSettingsHoursRouteImport } from './routes/dashboard/settings/hours'
@@ -75,6 +77,11 @@ const AccountIndexRoute = AccountIndexRouteImport.update({
   id: '/account/',
   path: '/account/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PowerContentRoute = PowerContentRouteImport.update({
+  id: '/content',
+  path: '/content',
+  getParentRoute: () => PowerRouteRoute,
 } as any)
 const PowerOrgIdRoute = PowerOrgIdRouteImport.update({
   id: '/$orgId',
@@ -141,6 +148,11 @@ const DashboardSettingsIndexRoute = DashboardSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardSettingsRouteRoute,
 } as any)
+const PowerContentCycleIdRoute = PowerContentCycleIdRouteImport.update({
+  id: '/$cycleId',
+  path: '/$cycleId',
+  getParentRoute: () => PowerContentRoute,
+} as any)
 const DashboardSettingsWebAddressRoute =
   DashboardSettingsWebAddressRouteImport.update({
     id: '/web-address',
@@ -189,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
+  '/power/content': typeof PowerContentRouteWithChildren
   '/account/': typeof AccountIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -197,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/hours': typeof DashboardSettingsHoursRoute
   '/dashboard/settings/restaurant': typeof DashboardSettingsRestaurantRoute
   '/dashboard/settings/web-address': typeof DashboardSettingsWebAddressRoute
+  '/power/content/$cycleId': typeof PowerContentCycleIdRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -214,6 +228,7 @@ export interface FileRoutesByTo {
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
+  '/power/content': typeof PowerContentRouteWithChildren
   '/account': typeof AccountIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/power': typeof PowerIndexRoute
@@ -222,6 +237,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/hours': typeof DashboardSettingsHoursRoute
   '/dashboard/settings/restaurant': typeof DashboardSettingsRestaurantRoute
   '/dashboard/settings/web-address': typeof DashboardSettingsWebAddressRoute
+  '/power/content/$cycleId': typeof PowerContentCycleIdRoute
   '/dashboard/settings': typeof DashboardSettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -243,6 +259,7 @@ export interface FileRoutesById {
   '/dashboard/storefront': typeof DashboardStorefrontRoute
   '/dashboard/team': typeof DashboardTeamRoute
   '/power/$orgId': typeof PowerOrgIdRoute
+  '/power/content': typeof PowerContentRouteWithChildren
   '/account/': typeof AccountIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/power/': typeof PowerIndexRoute
@@ -251,6 +268,7 @@ export interface FileRoutesById {
   '/dashboard/settings/hours': typeof DashboardSettingsHoursRoute
   '/dashboard/settings/restaurant': typeof DashboardSettingsRestaurantRoute
   '/dashboard/settings/web-address': typeof DashboardSettingsWebAddressRoute
+  '/power/content/$cycleId': typeof PowerContentCycleIdRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -273,6 +291,7 @@ export interface FileRouteTypes {
     | '/dashboard/storefront'
     | '/dashboard/team'
     | '/power/$orgId'
+    | '/power/content'
     | '/account/'
     | '/dashboard/'
     | '/power/'
@@ -281,6 +300,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/hours'
     | '/dashboard/settings/restaurant'
     | '/dashboard/settings/web-address'
+    | '/power/content/$cycleId'
     | '/dashboard/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -298,6 +318,7 @@ export interface FileRouteTypes {
     | '/dashboard/storefront'
     | '/dashboard/team'
     | '/power/$orgId'
+    | '/power/content'
     | '/account'
     | '/dashboard'
     | '/power'
@@ -306,6 +327,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/hours'
     | '/dashboard/settings/restaurant'
     | '/dashboard/settings/web-address'
+    | '/power/content/$cycleId'
     | '/dashboard/settings'
   id:
     | '__root__'
@@ -326,6 +348,7 @@ export interface FileRouteTypes {
     | '/dashboard/storefront'
     | '/dashboard/team'
     | '/power/$orgId'
+    | '/power/content'
     | '/account/'
     | '/dashboard/'
     | '/power/'
@@ -334,6 +357,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/hours'
     | '/dashboard/settings/restaurant'
     | '/dashboard/settings/web-address'
+    | '/power/content/$cycleId'
     | '/dashboard/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -403,6 +427,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/account/'
       preLoaderRoute: typeof AccountIndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/power/content': {
+      id: '/power/content'
+      path: '/content'
+      fullPath: '/power/content'
+      preLoaderRoute: typeof PowerContentRouteImport
+      parentRoute: typeof PowerRouteRoute
     }
     '/power/$orgId': {
       id: '/power/$orgId'
@@ -494,6 +525,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/settings/'
       preLoaderRoute: typeof DashboardSettingsIndexRouteImport
       parentRoute: typeof DashboardSettingsRouteRoute
+    }
+    '/power/content/$cycleId': {
+      id: '/power/content/$cycleId'
+      path: '/$cycleId'
+      fullPath: '/power/content/$cycleId'
+      preLoaderRoute: typeof PowerContentCycleIdRouteImport
+      parentRoute: typeof PowerContentRoute
     }
     '/dashboard/settings/web-address': {
       id: '/dashboard/settings/web-address'
@@ -591,13 +629,27 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
   DashboardRouteRouteChildren,
 )
 
+interface PowerContentRouteChildren {
+  PowerContentCycleIdRoute: typeof PowerContentCycleIdRoute
+}
+
+const PowerContentRouteChildren: PowerContentRouteChildren = {
+  PowerContentCycleIdRoute: PowerContentCycleIdRoute,
+}
+
+const PowerContentRouteWithChildren = PowerContentRoute._addFileChildren(
+  PowerContentRouteChildren,
+)
+
 interface PowerRouteRouteChildren {
   PowerOrgIdRoute: typeof PowerOrgIdRoute
+  PowerContentRoute: typeof PowerContentRouteWithChildren
   PowerIndexRoute: typeof PowerIndexRoute
 }
 
 const PowerRouteRouteChildren: PowerRouteRouteChildren = {
   PowerOrgIdRoute: PowerOrgIdRoute,
+  PowerContentRoute: PowerContentRouteWithChildren,
   PowerIndexRoute: PowerIndexRoute,
 }
 

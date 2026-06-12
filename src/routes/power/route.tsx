@@ -86,6 +86,16 @@ function PowerLayout() {
           >
             Organizations
           </Link>
+          <Link
+            to="/power/content"
+            className={`block rounded-lg px-3 py-2 text-sm font-medium no-underline transition ${
+              matchRoute({ to: '/power/content', fuzzy: true })
+                ? 'bg-[var(--color-primary)] text-white'
+                : 'text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-primary)]'
+            }`}
+          >
+            Content
+          </Link>
         </nav>
 
         <div className="space-y-2 border-t border-[var(--color-border)] p-3">
