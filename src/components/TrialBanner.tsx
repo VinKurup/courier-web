@@ -26,7 +26,7 @@ export function TrialBanner() {
   if (!sub) {
     return (
       <Banner tone="amber">
-        <span>No subscription yet — start your 14-day free trial.</span>
+        <span>No subscription yet — subscribe to keep your account active.</span>
         <Link to="/dashboard/billing" className="font-semibold underline underline-offset-2">
           Choose a plan
         </Link>

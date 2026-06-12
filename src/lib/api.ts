@@ -1434,7 +1434,7 @@ export interface Subscription {
   updatedAt: string
 }
 
-export type CheckoutLookupKey = 'base_monthly' | 'base_yearly'
+export type CheckoutLookupKey = 'pilot_monthly'
 
 export async function fetchBillingSubscription(token: string): Promise<Subscription | null> {
   const res = await fetch(`${API_URL}/v1/billing/subscription`, {

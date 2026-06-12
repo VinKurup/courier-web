@@ -1,12 +1,10 @@
 import { createFileRoute, useSearch } from '@tanstack/react-router'
 import { useAuth } from '@clerk/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
 import {
   createBillingCheckout,
   createBillingPortal,
   fetchBillingSubscription,
-  type BillingInterval,
   type CheckoutLookupKey,
   type Subscription,
 } from '#/lib/api'
@@ -33,7 +31,6 @@ function BillingPage() {
   const { getToken } = useAuth()
   const queryClient = useQueryClient()
   const search = useSearch({ from: '/dashboard/billing' })
-  const [interval, setInterval] = useState<BillingInterval>('MONTH')
 
   const subscriptionQuery = useQuery({
     queryKey: ['billing-subscription'],
@@ -87,7 +84,7 @@ function BillingPage() {
 
       {search.checkout === 'success' && (
         <div className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-          Subscription started — welcome aboard. Your 14-day trial has begun.
+          Subscription started — welcome aboard.
         </div>
       )}
       {search.checkout === 'cancel' && (
@@ -106,10 +103,8 @@ function BillingPage() {
           onRefresh={() => queryClient.invalidateQueries({ queryKey: ['billing-subscription'] })}
         />
       ) : (
-        <PricingTiles
-          interval={interval}
-          onIntervalChange={setInterval}
-          onSubscribe={(lk) => checkoutMutation.mutate(lk)}
+        <PilotPlan
+          onSubscribe={() => checkoutMutation.mutate('pilot_monthly')}
           subscribing={checkoutMutation.isPending}
           error={checkoutMutation.error?.message ?? null}
         />
@@ -193,152 +188,58 @@ function ActiveSubscriptionCard({
   )
 }
 
-function PricingTiles({
-  interval,
-  onIntervalChange,
+const PILOT_FEATURES = [
+  'Ordering system + checkout',
+  'Web presence / storefront',
+  'Loyalty + coupons',
+  'Manual delivery management',
+]
+
+function PilotPlan({
   onSubscribe,
   subscribing,
   error,
 }: {
-  interval: BillingInterval
-  onIntervalChange: (i: BillingInterval) => void
-  onSubscribe: (lookupKey: CheckoutLookupKey) => void
+  onSubscribe: () => void
   subscribing: boolean
   error: string | null
 }) {
   return (
-    <div>
-      <div className="mb-6 flex justify-center">
-        <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-white p-1">
-          <button
-            onClick={() => onIntervalChange('MONTH')}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
-              interval === 'MONTH'
-                ? 'bg-[var(--color-primary)] text-white'
-                : 'text-[var(--color-muted)]'
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => onIntervalChange('YEAR')}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${
-              interval === 'YEAR'
-                ? 'bg-[var(--color-primary)] text-white'
-                : 'text-[var(--color-muted)]'
-            }`}
-          >
-            Yearly <span className="text-xs opacity-80">(save 20%)</span>
-          </button>
+    <div className="mx-auto max-w-md">
+      <div className="relative rounded-xl border border-[var(--color-border)] bg-white p-6">
+        <span className="absolute right-4 top-4 rounded-full bg-[var(--color-primary)]/10 px-2 py-0.5 text-xs font-medium text-[var(--color-primary)]">
+          Pilot
+        </span>
+        <h3 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Pilot</h3>
+        <div className="mt-3 flex items-baseline gap-1">
+          <span className="text-4xl font-bold text-[var(--color-primary)]">$99</span>
+          <span className="text-sm text-[var(--color-muted)]">/mo</span>
         </div>
+        <p className="mt-1 text-xs text-[var(--color-muted)]">Billed monthly · CAD</p>
+
+        <ul className="mt-5 space-y-2 text-sm text-[var(--color-primary)]">
+          {PILOT_FEATURES.map((f) => (
+            <li key={f} className="flex items-start gap-2">
+              <span className="mt-0.5 text-[var(--color-muted)]">·</span>
+              <span>{f}</span>
+            </li>
+          ))}
+        </ul>
+
+        <button
+          onClick={onSubscribe}
+          disabled={subscribing}
+          className="mt-6 w-full rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+        >
+          {subscribing ? 'Starting…' : 'Subscribe'}
+        </button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <PlanCard
-          name="Base"
-          monthlyPrice={249}
-          yearlyMonthlyPrice={199}
-          interval={interval}
-          features={[
-            'Ordering system + checkout',
-            'Web presence / storefront',
-            'Loyalty + coupons',
-            'Manual delivery management',
-          ]}
-          ctaLabel={subscribing ? 'Starting…' : 'Start 14-day free trial'}
-          ctaDisabled={subscribing}
-          onCta={() => onSubscribe(interval === 'YEAR' ? 'base_yearly' : 'base_monthly')}
-        />
-        <PlanCard
-          name="Pro"
-          monthlyPrice={399}
-          yearlyMonthlyPrice={319}
-          interval={interval}
-          features={[
-            'Everything in Base',
-            'Automated delivery routing',
-            'Priority support',
-          ]}
-          ctaLabel="Coming soon"
-          ctaDisabled
-          comingSoon
-          onCta={() => {}}
-        />
-      </div>
-
-      {error && (
-        <p className="mt-4 text-center text-sm text-red-600">{error}</p>
-      )}
+      {error && <p className="mt-4 text-center text-sm text-red-600">{error}</p>}
 
       <p className="mt-6 text-center text-xs text-[var(--color-muted)]">
-        Prices in CAD. Card required upfront; no charge during the 14-day trial.
+        Prices in CAD. Cancel anytime.
       </p>
-    </div>
-  )
-}
-
-function PlanCard({
-  name,
-  monthlyPrice,
-  yearlyMonthlyPrice,
-  interval,
-  features,
-  ctaLabel,
-  ctaDisabled,
-  comingSoon,
-  onCta,
-}: {
-  name: string
-  monthlyPrice: number
-  yearlyMonthlyPrice: number
-  interval: BillingInterval
-  features: string[]
-  ctaLabel: string
-  ctaDisabled: boolean
-  comingSoon?: boolean
-  onCta: () => void
-}) {
-  const displayPrice = interval === 'YEAR' ? yearlyMonthlyPrice : monthlyPrice
-  return (
-    <div
-      className={`relative rounded-xl border bg-white p-6 ${
-        comingSoon ? 'border-dashed border-[var(--color-border)] opacity-75' : 'border-[var(--color-border)]'
-      }`}
-    >
-      {comingSoon && (
-        <span className="absolute right-4 top-4 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-          Coming soon
-        </span>
-      )}
-      <h3 className="font-serif text-2xl font-bold text-[var(--color-primary)]">{name}</h3>
-      <div className="mt-3 flex items-baseline gap-1">
-        <span className="text-4xl font-bold text-[var(--color-primary)]">${displayPrice}</span>
-        <span className="text-sm text-[var(--color-muted)]">/mo</span>
-      </div>
-      <p className="mt-1 text-xs text-[var(--color-muted)]">
-        {interval === 'YEAR' ? `Billed yearly ($${yearlyMonthlyPrice * 12} CAD/yr)` : 'Billed monthly · CAD'}
-      </p>
-
-      <ul className="mt-5 space-y-2 text-sm text-[var(--color-primary)]">
-        {features.map((f) => (
-          <li key={f} className="flex items-start gap-2">
-            <span className="mt-0.5 text-[var(--color-muted)]">·</span>
-            <span>{f}</span>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        onClick={onCta}
-        disabled={ctaDisabled}
-        className={`mt-6 w-full rounded-lg px-4 py-2.5 text-sm font-medium transition ${
-          comingSoon
-            ? 'cursor-not-allowed border border-[var(--color-border)] text-[var(--color-muted)]'
-            : 'bg-[var(--color-primary)] text-white hover:opacity-90 disabled:opacity-50'
-        }`}
-      >
-        {ctaLabel}
-      </button>
     </div>
   )
 }
