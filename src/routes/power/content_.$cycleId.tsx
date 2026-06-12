@@ -14,7 +14,7 @@ import {
   type ContentCycleDetail,
 } from '#/lib/api'
 
-export const Route = createFileRoute('/power/content/$cycleId')({
+export const Route = createFileRoute('/power/content_/$cycleId')({
   component: ContentCycleDetailPage,
 })
 
