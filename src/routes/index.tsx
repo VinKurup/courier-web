@@ -9,7 +9,7 @@ export const Route = createFileRoute('/')({
       {
         name: 'description',
         content:
-          'Menu, storefront, online ordering, loyalty, promos, and delivery — one platform for independent restaurants. Built in Edmonton.',
+          'Menu, storefront, online ordering, loyalty, promos, and done-for-you marketing — one platform for independent restaurants. Built in Edmonton.',
       },
     ],
   }),
@@ -41,7 +41,7 @@ function LandingPage() {
             <span className="text-[var(--color-accent)]">for independent restaurants.</span>
           </h1>
           <p className="mb-10 max-w-2xl text-lg leading-relaxed text-gray-300 sm:text-xl">
-            Menu, storefront, ordering, loyalty, and delivery — in one place, on
+            Menu, storefront, ordering, loyalty, and marketing — in one place, on
             your own brand. Keep your customers. Keep your margins.
           </p>
           <div className="flex flex-wrap items-center gap-4">
@@ -101,8 +101,8 @@ function LandingPage() {
                 desc: 'Describe the deal in plain English — "BOGO on margaritas after 9pm Friday" — and the platform builds the rest.',
               },
               {
-                title: 'Delivery',
-                desc: 'Local delivery through our partners, dispatched automatically when an order comes in. No tablets, no juggling apps.',
+                title: 'Content',
+                desc: "Short videos for your socials, made for you. The platform plans the post, asks you for thirty seconds of phone footage, and edits the rest. Nothing goes out without your okay.",
               },
             ].map((item, idx) => (
               <div
@@ -123,6 +123,15 @@ function LandingPage() {
                 </p>
               </div>
             ))}
+          </div>
+
+          <div className="mt-6 flex items-center gap-3 px-2">
+            <span className="font-serif text-sm font-semibold text-[var(--color-accent-dark)]">07</span>
+            <span className="h-px w-8 bg-[var(--color-border)]" />
+            <p className="text-[15px] leading-relaxed text-[var(--color-muted)]">
+              <span className="font-semibold text-[var(--color-primary)]">Delivery is next.</span>{' '}
+              Integrated local delivery, dispatched automatically when an order comes in — no tablets, no juggling apps.
+            </p>
           </div>
         </div>
       </section>
