@@ -6,13 +6,14 @@ const data: PromoCardData = {
   code: "TACO20", offerLine: "20% off", restaurantName: "Joe's Tacos",
   website: "joestacos.ca", phone: "(780) 555-0199", address: "123 Main St, Edmonton, AB",
   logoUrl: null, qrUrl: "https://joestacos.ca?code=TACO20",
-  background: "#0f3d2e", foreground: "#FFFFFF", showBorder: false,
+  background: "#0f3d2e", foreground: "#FFFFFF", showBorder: true,
 };
 
 describe("promoSheetDocument", () => {
   it("renders exactly CARDS_PER_SHEET cards", () => {
     const doc = promoSheetDocument(data);
-    const count = (doc.match(/class="ryt-pc /g) || []).length;
+    // Count the cell wrappers — always present, independent of card modifiers.
+    const count = (doc.match(/class="ryt-cell"/g) || []).length;
     expect(CARDS_PER_SHEET).toBe(10);
     expect(count).toBe(10);
   });
