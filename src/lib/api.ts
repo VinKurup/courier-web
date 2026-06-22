@@ -1797,6 +1797,20 @@ export type ComposeCouponResult =
   | { ok: true; draft: CouponDraft }
   | { ok: false; error: string; suggestions: string[] };
 
+/** GET /v1/brand — the org's brand profile and uploaded assets (logos). */
+export interface Brand {
+  brandProfile: { colors?: Array<{ name: string; hex: string }>; [k: string]: unknown } | null;
+  assets: { logos?: Record<string, string>; logoUrl?: string; [k: string]: unknown } | null;
+}
+
+export async function fetchBrand(token: string): Promise<Brand> {
+  const res = await fetch(`${API_URL}/v1/brand`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("Failed to fetch brand");
+  return res.json();
+}
+
 export async function fetchCoupons(token: string): Promise<Coupon[]> {
   const res = await fetch(`${API_URL}/v1/coupons`, {
     headers: { Authorization: `Bearer ${token}` },
