@@ -17,9 +17,10 @@ interface Props {
   onClose: () => void;
 }
 
+// Street only — these cards are handed out locally, so city/province are
+// redundant and a long footer just gets clipped. The website/QR carry the rest.
 function addressLine(r: Restaurant | undefined): string | null {
-  if (!r) return null;
-  return [r.address, r.city, r.province].filter(Boolean).join(", ") || null;
+  return r?.address?.trim() || null;
 }
 
 export function PromoCardPrintDialog({
