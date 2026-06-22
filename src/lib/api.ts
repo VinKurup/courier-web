@@ -229,25 +229,6 @@ export interface MenuChangeSet {
   updatedAt: string;
 }
 
-// ─── Cart Types ─────────────────────────────────────────────────────────────
-
-export interface SelectedModifier {
-  modifierId: string;
-  name: string;
-  priceInCents: number;
-  quantity: number;
-}
-
-export interface CartItem {
-  /** Unique key for cart deduplication (menuItemId + sorted modifier IDs) */
-  cartKey: string;
-  menuItemId: string;
-  name: string;
-  unitPriceInCents: number;
-  qty: number;
-  modifiers: SelectedModifier[];
-}
-
 // ─── API Calls ──────────────────────────────────────────────────────────────
 
 export async function fetchRestaurants(): Promise<Restaurant[]> {
@@ -256,29 +237,9 @@ export async function fetchRestaurants(): Promise<Restaurant[]> {
   return res.json();
 }
 
-export async function fetchRestaurant(id: string): Promise<Restaurant> {
-  const res = await fetch(`${API_URL}/v1/restaurants/public/${id}`);
-  if (!res.ok) throw new Error("Restaurant not found");
-  return res.json();
-}
-
-export async function fetchRestaurantBySlug(slug: string): Promise<Restaurant> {
-  const res = await fetch(`${API_URL}/v1/restaurants/public/by-slug/${slug}`);
-  if (!res.ok) throw new Error("Restaurant not found");
-  return res.json();
-}
-
 export async function fetchMenu(restaurantId: string): Promise<MenuCategory[]> {
   const res = await fetch(
     `${API_URL}/v1/restaurants/public/${restaurantId}/menu`,
-  );
-  if (!res.ok) throw new Error("Failed to fetch menu");
-  return res.json();
-}
-
-export async function fetchMenuBySlug(slug: string): Promise<MenuCategory[]> {
-  const res = await fetch(
-    `${API_URL}/v1/restaurants/public/by-slug/${slug}/menu`,
   );
   if (!res.ok) throw new Error("Failed to fetch menu");
   return res.json();
@@ -321,87 +282,6 @@ export async function discardMenuChangeSet(
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error("Failed to discard changes");
-  return res.json();
-}
-
-export async function createOrder(
-  order: {
-    restaurantId: string;
-    type?: "DELIVERY" | "PICKUP" | "DINE_IN";
-    customerName: string;
-    customerPhone: string;
-    customerEmail?: string;
-    deliveryAddress?: string;
-    deliveryLat?: number;
-    deliveryLng?: number;
-    deliveryNotes?: string;
-    items: Array<{
-      menuItemId?: string;
-      name: string;
-      quantity: number;
-      unitPriceInCents: number;
-      notes?: string;
-      modifiers?: Array<{
-        modifierId?: string;
-        name: string;
-        priceInCents: number;
-        quantity?: number;
-      }>;
-    }>;
-    subtotalInCents: number;
-    taxInCents: number;
-    deliveryFeeInCents?: number;
-    courierCostInCents?: number;
-    tipInCents?: number;
-    discountInCents?: number;
-    totalInCents: number;
-    notes?: string;
-  },
-  /** Optional shopper Clerk token. If present, the order is linked to the shopper's account and accrues loyalty. */
-  shopperToken?: string | null,
-) {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (shopperToken) headers.Authorization = `Bearer ${shopperToken}`;
-  const res = await fetch(`${API_URL}/v1/orders`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(order),
-  });
-  if (!res.ok) throw new Error("Failed to place order");
-  return res.json();
-}
-
-export interface DeliveryQuote {
-  available: boolean;
-  /** What we owe DoorDash (informational; the customer doesn't see this directly). */
-  courierCostInCents: number;
-  /** What the customer pays at checkout, after the restaurant's offset policy. */
-  customerDeliveryLineInCents: number;
-  etaMinutes: number;
-  distanceKm: number;
-  reason?: "delivery_disabled" | "out_of_range" | "courier_unavailable";
-}
-
-export async function fetchDeliveryQuote(args: {
-  restaurantId: string;
-  address: string;
-  lat: number;
-  lng: number;
-  subtotalInCents: number;
-  phone: string;
-}): Promise<DeliveryQuote> {
-  const params = new URLSearchParams({
-    restaurantId: args.restaurantId,
-    address: args.address,
-    lat: String(args.lat),
-    lng: String(args.lng),
-    subtotalInCents: String(args.subtotalInCents),
-    phone: args.phone,
-  });
-  const res = await fetch(`${API_URL}/v1/delivery/quote?${params}`);
-  if (!res.ok) throw new Error("Failed to get delivery quote");
   return res.json();
 }
 
@@ -940,23 +820,6 @@ export async function reorderCategoryItems(
   if (!res.ok) throw new Error("Failed to reorder items");
 }
 
-/** Fetch orders for a restaurant (authenticated) */
-export async function fetchOrders(
-  restaurantId: string,
-  token: string,
-  status?: string,
-): Promise<Order[]> {
-  const params = status ? `?status=${status}` : "";
-  const res = await fetch(
-    `${API_URL}/v1/restaurants/${restaurantId}/orders${params}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!res.ok) throw new Error("Failed to fetch orders");
-  return res.json();
-}
-
 // ─── Analytics ──────────────────────────────────────────────────────────────
 
 export interface AnalyticsPeriodTotals {
@@ -1416,23 +1279,6 @@ export async function confirmExceptionDraft(
   return res.json();
 }
 
-export interface IsOpenResult {
-  isOpen: boolean;
-  opensAt?: string;
-  closesAt?: string;
-  reason?: string;
-}
-
-export async function fetchRestaurantIsOpen(
-  restaurantId: string,
-): Promise<IsOpenResult> {
-  const res = await fetch(
-    `${API_URL}/v1/restaurants/public/${restaurantId}/is-open`,
-  );
-  if (!res.ok) throw new Error("Failed to fetch open status");
-  return res.json();
-}
-
 // ─── Power Portal ──────────────────────────────────────────────────────────
 
 export interface Me {
@@ -1675,15 +1521,6 @@ export async function updateMenuItemStatus(
 
 // ─── Shopper Account ───────────────────────────────────────────────────────
 
-export interface ShopperProfile {
-  id: string;
-  email: string | null;
-  firstName: string | null;
-  lastName: string | null;
-  imageUrl: string | null;
-  loyalty: ShopperLoyalty[];
-}
-
 export interface ShopperLoyalty {
   customerId: string;
   organizationId: string;
@@ -1695,14 +1532,6 @@ export interface ShopperLoyalty {
 
 export interface ShopperOrder extends Order {
   restaurant: { id: string; name: string; slug: string };
-}
-
-export async function fetchShopperMe(token: string): Promise<ShopperProfile> {
-  const res = await fetch(`${API_URL}/v1/shopper/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error("Failed to fetch shopper profile");
-  return res.json();
 }
 
 export async function fetchShopperOrders(
@@ -2097,27 +1926,6 @@ export function formatPrice(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-/** Generate a unique cart key for an item + its selected modifiers */
-export function cartKey(
-  menuItemId: string,
-  modifiers: SelectedModifier[],
-): string {
-  const modKey = modifiers
-    .map((m) => m.modifierId)
-    .sort()
-    .join(",");
-  return `${menuItemId}:${modKey}`;
-}
-
-/** Calculate the total price of a cart item including modifiers */
-export function cartItemTotal(item: CartItem): number {
-  const modifierTotal = item.modifiers.reduce(
-    (sum, m) => sum + m.priceInCents * m.quantity,
-    0,
-  );
-  return (item.unitPriceInCents + modifierTotal) * item.qty;
-}
-
 // ─── Reservations ───────────────────────────────────────────────────────────
 
 export type ReservationStatus =
@@ -2164,17 +1972,6 @@ export interface Reservation {
   seatedAt: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AvailabilitySlot {
-  time: string;
-  available: boolean;
-}
-
-export interface AvailabilityResult {
-  slots: AvailabilitySlot[];
-  partySizeUnsupported: boolean;
-  closed: boolean;
 }
 
 // Operator endpoints (Clerk JWT)
@@ -2373,37 +2170,6 @@ export async function composeReservationSettings(
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message ?? "Failed to compose settings");
-  }
-  return res.json();
-}
-
-// Public storefront booking (slug-based, no auth)
-
-export async function fetchAvailability(
-  slug: string,
-  date: string,
-  partySize: number,
-): Promise<AvailabilityResult> {
-  const params = new URLSearchParams({ date, partySize: String(partySize) });
-  const res = await fetch(
-    `${API_URL}/v1/storefront/${slug}/availability?${params}`,
-  );
-  if (!res.ok) throw new Error("Failed to fetch availability");
-  return res.json();
-}
-
-export async function bookReservation(
-  slug: string,
-  dto: CreateReservationInput,
-): Promise<Reservation> {
-  const res = await fetch(`${API_URL}/v1/storefront/${slug}/reservations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(dto),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.message ?? "Failed to book reservation");
   }
   return res.json();
 }
