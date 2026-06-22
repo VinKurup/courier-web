@@ -8,6 +8,9 @@ import {
   deleteCoupon,
   seedCouponDraft,
   formatPrice,
+  fetchBrand,
+  fetchStorefront,
+  fetchRestaurants,
 } from "#/lib/api";
 import type { Coupon, CouponDraft } from "#/lib/api";
 import { RequiresAdmin } from "#/components/RequiresAdmin";
@@ -15,6 +18,7 @@ import { usePromoComposer } from "#/hooks/use-promo-composer";
 import { useOneShotEngine } from "#/hooks/use-one-shot-engine";
 import { CommandBar } from "#/components/dashboard/CommandBar";
 import { PromoCard } from "#/components/dashboard/PromoCard";
+import { PromoCardPrintDialog } from "#/components/dashboard/PromoCardPrintDialog";
 
 export const Route = createFileRoute("/dashboard/promos")({
   component: () => (
@@ -100,6 +104,7 @@ function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
   const { getToken } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PromoTab>("active");
+  const [printCoupon, setPrintCoupon] = useState<Coupon | null>(null);
 
   const { data: coupons, isLoading } = useQuery({
     queryKey: ["coupons"],
@@ -109,6 +114,35 @@ function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
       return fetchCoupons(token);
     },
     staleTime: 15_000,
+  });
+
+  const { data: brand } = useQuery({
+    queryKey: ["brand"],
+    enabled: !!printCoupon,
+    queryFn: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return fetchBrand(token);
+    },
+    staleTime: 60_000,
+  });
+
+  const { data: storefront } = useQuery({
+    queryKey: ["storefront"],
+    enabled: !!printCoupon,
+    queryFn: async () => {
+      const token = await getToken();
+      if (!token) throw new Error("Not authenticated");
+      return fetchStorefront(token);
+    },
+    staleTime: 60_000,
+  });
+
+  const { data: restaurants } = useQuery({
+    queryKey: ["my-restaurants"],
+    enabled: !!printCoupon,
+    queryFn: () => fetchRestaurants(),
+    staleTime: 60_000,
   });
 
   const toggleMutation = useMutation({
@@ -196,6 +230,7 @@ function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
               coupon={c}
               status={status}
               onEdit={() => editMutation.mutate(c.id)}
+              onPrint={() => setPrintCoupon(c)}
               onToggle={() => toggleMutation.mutate(c.id)}
               onDelete={() => {
                 if (
@@ -213,6 +248,16 @@ function ExistingPromos({ onEdit }: { onEdit: (draft: CouponDraft) => void }) {
           ))}
         </ul>
       )}
+      {printCoupon && (
+        <PromoCardPrintDialog
+          coupons={coupons ?? [printCoupon]}
+          initialCouponId={printCoupon.id}
+          brand={brand}
+          restaurant={(restaurants ?? [])[0]}
+          storefront={storefront}
+          onClose={() => setPrintCoupon(null)}
+        />
+      )}
     </div>
   );
 }
@@ -221,6 +266,7 @@ function CouponRow({
   coupon,
   status,
   onEdit,
+  onPrint,
   onToggle,
   onDelete,
   isMutating,
@@ -228,6 +274,7 @@ function CouponRow({
   coupon: Coupon;
   status: PromoStatus;
   onEdit: () => void;
+  onPrint: () => void;
   onToggle: () => void;
   onDelete: () => void;
   isMutating: boolean;
@@ -267,6 +314,14 @@ function CouponRow({
             label={coupon.isActive ? "Deactivate promo" : "Activate promo"}
           />
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onPrint}
+              disabled={isMutating}
+              className="text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)] hover:underline disabled:opacity-50"
+            >
+              Print cards
+            </button>
             <button
               type="button"
               onClick={onEdit}
