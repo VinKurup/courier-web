@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@clerk/react";
+import { Printer } from "lucide-react";
 import {
   fetchCoupons,
   toggleCoupon,
@@ -318,9 +319,11 @@ function CouponRow({
               type="button"
               onClick={onPrint}
               disabled={isMutating}
-              className="text-xs text-[var(--color-muted)] hover:text-[var(--color-primary)] hover:underline disabled:opacity-50"
+              aria-label="Print promo cards"
+              title="Print promo cards"
+              className="text-[var(--color-muted)] hover:text-[var(--color-primary)] disabled:opacity-50"
             >
-              Print cards
+              <Printer className="h-4 w-4" />
             </button>
             <button
               type="button"
