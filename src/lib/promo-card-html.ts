@@ -41,9 +41,9 @@ export function promoCardCss(): string {
   display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ryt-pc .ryt-pc-offer { font-size:12px; margin-top:6px; opacity:.92; line-height:1.3;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.ryt-pc .ryt-pc-foot { font-size:9px; opacity:.82; line-height:1.35; max-height:2.7em;
-  overflow:hidden; }
-.ryt-pc .ryt-pc-foot span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ryt-pc .ryt-pc-foot { font-size:9px; opacity:.82; line-height:1.35;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  overflow-wrap:anywhere; }
 .ryt-pc .ryt-pc-rail { width:1in; flex:0 0 1in; display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:5px; }
 .ryt-pc .ryt-pc-rail svg { width:0.68in; height:0.68in; background:#fff; padding:3px; border-radius:4px; }
@@ -63,10 +63,13 @@ export function promoCardMarkup(data: PromoCardData): string {
     ? `<span class="ryt-pc-logo"><img src="${esc(data.logoUrl)}" alt="${esc(data.restaurantName)}"></span>`
     : `<span class="ryt-pc-logo" style="${clip}">${esc(data.restaurantName)}</span>`;
 
-  const footParts = [data.website, data.phone, data.address]
+  // Footer is one dot-separated run clamped to 2 lines: website · phone on the
+  // first line, address flows onto the second. Address truncates last (it is
+  // listed last), so the higher-priority website/phone always survive.
+  const footText = [data.website, data.phone, data.address]
     .filter((x): x is string => !!x)
-    .map((x) => `<span style="${clip}">${esc(x)}</span>`)
-    .join("");
+    .map((x) => esc(x))
+    .join(" · ");
 
   const codeStyle = `background:${fg};color:${bg};font-size:${codeFontPx(data.code)}px`;
 
@@ -95,7 +98,7 @@ export function promoCardMarkup(data: PromoCardData): string {
     <div class="ryt-pc-body">
       ${logo}
       ${center}
-      <div class="ryt-pc-foot">${footParts}</div>
+      <div class="ryt-pc-foot" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">${footText}</div>
     </div>
     ${rail}
   </div>`;
