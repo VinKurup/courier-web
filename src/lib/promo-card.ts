@@ -31,6 +31,22 @@ export function resolvePrimaryColor(colors: BrandColor[] | null | undefined): st
 }
 
 /**
+ * Card background color. A named brand color wins; otherwise fall back to the
+ * storefront theme's primary color (what restaurants actually set when building
+ * their storefront); otherwise the default. brandProfile.colors is usually empty,
+ * so the storefront theme is the realistic source for most restaurants.
+ */
+export function resolveCardColor(
+  colors: BrandColor[] | null | undefined,
+  themeColor?: string | null,
+): string {
+  const fromBrand = resolvePrimaryColor(colors);
+  if (fromBrand !== DEFAULT_PRIMARY) return fromBrand;
+  if (themeColor && HEX_RE.test(themeColor)) return themeColor;
+  return DEFAULT_PRIMARY;
+}
+
+/**
  * Logo variant precedence for a given background mode. "mode" is the background the
  * logo is designed to sit on: a dark card wants the "dark" variant, a light card the
  * "light" variant. Precedence: default-<mode> → default → first → legacy logoUrl → null.

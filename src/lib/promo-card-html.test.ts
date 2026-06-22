@@ -69,7 +69,8 @@ describe("promoCardMarkup", () => {
     expect(html).not.toContain("<script>x");
     expect(html).toContain("&lt;script&gt;");
   });
-  it("drops the border when showBorder is false", () => {
-    expect(promoCardMarkup({ ...base, showBorder: false })).toContain("ryt-pc--noborder");
+  it("draws an inset frame when showBorder is true, none when false", () => {
+    expect(promoCardMarkup(base)).toContain("box-shadow:inset");
+    expect(promoCardMarkup({ ...base, showBorder: false })).not.toContain("box-shadow");
   });
 });

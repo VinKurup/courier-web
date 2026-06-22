@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Brand, Coupon, Restaurant, Storefront } from "#/lib/api";
 import {
-  resolvePrimaryColor, resolveBrandLogo, storefrontHost, storefrontUrl,
+  resolveCardColor, resolveBrandLogo, storefrontHost, storefrontUrl,
   qrLink, defaultOfferLine, backgroundOptions, foregroundFor,
 } from "#/lib/promo-card";
 import type { PromoCardData } from "#/lib/promo-card";
@@ -28,7 +28,10 @@ export function PromoCardPrintDialog({
   const [couponId, setCouponId] = useState(initialCouponId);
   const coupon = coupons.find((c) => c.id === couponId) ?? coupons[0];
 
-  const primary = resolvePrimaryColor(brand?.brandProfile?.colors);
+  const primary = resolveCardColor(
+    brand?.brandProfile?.colors,
+    storefront?.theme?.primaryColor,
+  );
   const bgOptions = useMemo(() => backgroundOptions(primary), [primary]);
 
   const [offerLine, setOfferLine] = useState(() => defaultOfferLine(coupon));
@@ -52,7 +55,7 @@ export function PromoCardPrintDialog({
     website: storefrontHost(storefront),
     phone: restaurant?.phone ?? null,
     address: addressLine(restaurant),
-    logoUrl: resolveBrandLogo(brand?.assets, mode),
+    logoUrl: resolveBrandLogo(brand?.assets, mode) ?? storefront?.header?.logoUrl ?? null,
     qrUrl: qrLink(storefrontUrl(storefront), coupon.code),
     background,
     foreground,

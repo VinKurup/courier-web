@@ -28,7 +28,6 @@ export function promoCardCss(): string {
 .ryt-pc { width:3.5in; height:2in; box-sizing:border-box; display:flex; overflow:hidden;
   border-radius:10px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-.ryt-pc--noborder { border:none !important; }
 .ryt-pc .ryt-pc-body { flex:1; min-width:0; padding:16px 18px; display:flex; flex-direction:column;
   justify-content:space-between; }
 .ryt-pc.ryt-pc--noqr .ryt-pc-body { text-align:center; align-items:center; }
@@ -41,9 +40,8 @@ export function promoCardCss(): string {
   display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ryt-pc .ryt-pc-offer { font-size:12px; margin-top:6px; opacity:.92; line-height:1.3;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.ryt-pc .ryt-pc-foot { font-size:9px; opacity:.82; line-height:1.35;
-  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
-  overflow-wrap:anywhere; }
+.ryt-pc .ryt-pc-foot { font-size:9px; opacity:.82; line-height:1.45; }
+.ryt-pc .ryt-pc-foot-row { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
 .ryt-pc .ryt-pc-rail { width:1in; flex:0 0 1in; display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:5px; }
 .ryt-pc .ryt-pc-rail svg { width:0.68in; height:0.68in; background:#fff; padding:3px; border-radius:4px; }
@@ -63,13 +61,20 @@ export function promoCardMarkup(data: PromoCardData): string {
     ? `<span class="ryt-pc-logo"><img src="${esc(data.logoUrl)}" alt="${esc(data.restaurantName)}"></span>`
     : `<span class="ryt-pc-logo" style="${clip}">${esc(data.restaurantName)}</span>`;
 
-  // Footer is one dot-separated run clamped to 2 lines: website · phone on the
-  // first line, address flows onto the second. Address truncates last (it is
-  // listed last), so the higher-priority website/phone always survive.
-  const footText = [data.website, data.phone, data.address]
+  // Two deliberate footer rows so nothing breaks mid-word (e.g. a phone number
+  // splitting across lines): the website gets its own line (subdomains are long),
+  // and phone · address share the second line, with the address tail clipping if
+  // it doesn't fit. Each row is single-line with an ellipsis.
+  const footRows: string[] = [];
+  if (data.website) footRows.push(esc(data.website));
+  const line2 = [data.phone, data.address]
     .filter((x): x is string => !!x)
     .map((x) => esc(x))
     .join(" · ");
+  if (line2) footRows.push(line2);
+  const footHtml = footRows
+    .map((row) => `<div class="ryt-pc-foot-row" style="${clip}">${row}</div>`)
+    .join("");
 
   const codeStyle = `background:${fg};color:${bg};font-size:${codeFontPx(data.code)}px`;
 
@@ -86,19 +91,23 @@ export function promoCardMarkup(data: PromoCardData): string {
        </div>`
     : "";
 
-  const classes = [
-    "ryt-pc",
-    data.qrUrl ? "" : "ryt-pc--noqr",
-    data.showBorder ? "" : "ryt-pc--noborder",
-  ].filter(Boolean).join(" ");
+  const classes = ["ryt-pc", data.qrUrl ? "" : "ryt-pc--noqr"]
+    .filter(Boolean)
+    .join(" ");
 
-  const border = data.showBorder ? `border:3px solid ${fg}` : "";
+  // Inset frame, not an outer border: an outer white border on a dark card is
+  // invisible against white paper or the white dialog (reads as "no border").
+  // An inset frame sits on the card itself, so it shows on any surface — a 2px
+  // foreground line set 5px in from the edge.
+  const frame = data.showBorder
+    ? `box-shadow:inset 0 0 0 5px ${bg},inset 0 0 0 7px ${fg}`
+    : "";
 
-  return `<div class="${classes}" style="background:${bg};color:${fg};${border}">
+  return `<div class="${classes}" style="background:${bg};color:${fg};${frame}">
     <div class="ryt-pc-body">
       ${logo}
       ${center}
-      <div class="ryt-pc-foot" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">${footText}</div>
+      <div class="ryt-pc-foot">${footHtml}</div>
     </div>
     ${rail}
   </div>`;
