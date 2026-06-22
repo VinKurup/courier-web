@@ -5,6 +5,20 @@ export const DEFAULT_PRIMARY = "#1A1A1A";
 const HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
 const STOREFRONT_BASE_DOMAIN = "runyourtable.com";
 
+export interface PromoCardData {
+  code: string;
+  offerLine: string;
+  restaurantName: string;
+  website: string | null;
+  phone: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  qrUrl: string | null;
+  background: string;
+  foreground: string;
+  showBorder: boolean;
+}
+
 export interface BrandColor { name: string; hex: string; }
 export interface OrgAssets { logos?: Record<string, string>; logoUrl?: string; [k: string]: unknown; }
 
