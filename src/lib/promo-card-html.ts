@@ -3,7 +3,7 @@ import { codeFontPx } from "#/lib/promo-card";
 import type { PromoCardData } from "#/lib/promo-card";
 
 /** Escape user/operator strings before they land in markup. */
-function esc(value: string): string {
+export function esc(value: string): string {
   return value.replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,

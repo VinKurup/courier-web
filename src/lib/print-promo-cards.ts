@@ -1,4 +1,4 @@
-import { promoCardCss, promoCardMarkup } from "#/lib/promo-card-html";
+import { esc, promoCardCss, promoCardMarkup } from "#/lib/promo-card-html";
 import type { PromoCardData } from "#/lib/promo-card";
 
 export const CARDS_PER_SHEET = 10; // 2 columns × 5 rows on US Letter
@@ -14,7 +14,7 @@ export function promoSheetDocument(data: PromoCardData): string {
 <html>
 <head>
 <meta charset="utf-8">
-<title>Promo cards — ${data.code}</title>
+<title>Promo cards — ${esc(data.code)}</title>
 <style>
   /* 0.75in side margins → 7in of cards; 0.5in top/bottom → 10in of cards. */
   @page { size: letter; margin: 0.5in 0.75in; }

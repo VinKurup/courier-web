@@ -25,4 +25,9 @@ describe("promoSheetDocument", () => {
   it("embeds the shared card css", () => {
     expect(promoSheetDocument(data)).toContain("width:3.5in");
   });
+  it("escapes the code in the document title", () => {
+    const doc = promoSheetDocument({ ...data, code: "</title><script>x</script>" });
+    expect(doc).not.toContain("</title><script>");
+    expect(doc).toContain("&lt;/title&gt;&lt;script&gt;");
+  });
 });
