@@ -1381,6 +1381,29 @@ export async function createOrgRestaurant(
   return res.json();
 }
 
+export interface AttributionCampaign {
+  campaignKey: string;
+  sent: number;
+  tapped: number;
+  ordered: number;
+  revenueInCents: number;
+  createdAt: string;
+}
+
+export async function fetchAttributionCampaigns(
+  token: string,
+  orgId: string,
+): Promise<AttributionCampaign[]> {
+  const res = await fetch(
+    `${API_URL}/v1/attribution/campaigns?organizationId=${orgId}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!res.ok) throw new Error("Failed to fetch attribution campaigns");
+  return res.json();
+}
+
 // ─── Payments / Stripe Connect ─────────────────────────────────────────────
 
 export interface ConnectStatus {
