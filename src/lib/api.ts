@@ -2408,3 +2408,65 @@ export const updateContentClipTags = (
   });
 export const triggerContentTick = (token: string) =>
   contentFetch(`/tick`, token, { method: "POST" });
+
+// ─── Marketing Heartbeat (power console) ─────────────────────────────────────
+
+export interface HeartbeatCycleRow {
+  id: string;
+  status: string;
+  triggerKind: string;
+  triggerDetail: string;
+  subject: string;
+  bodyText: string;
+  createdAt: string;
+  newsletterId?: string | null;
+  skipReason?: string | null;
+}
+
+async function heartbeatFetch<T>(
+  path: string,
+  token: string,
+  init?: RequestInit,
+): Promise<T> {
+  const res = await fetch(`${API_URL}/v1/heartbeat/admin${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    ...init,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(body || `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export const fetchHeartbeatCycles = (token: string, orgId: string) =>
+  heartbeatFetch<HeartbeatCycleRow[]>(
+    `/cycles?organizationId=${orgId}`,
+    token,
+  );
+export const fetchHeartbeatCycle = (token: string, id: string) =>
+  heartbeatFetch<HeartbeatCycleRow>(`/cycles/${id}`, token);
+export const approveHeartbeatCycle = (token: string, id: string) =>
+  heartbeatFetch<{ ok: boolean; recipientCount: number }>(
+    `/cycles/${id}/approve`,
+    token,
+    { method: "POST" },
+  );
+export const skipHeartbeatCycle = (token: string, id: string, reason?: string) =>
+  heartbeatFetch(`/cycles/${id}/skip`, token, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+export const updateHeartbeatText = (
+  token: string,
+  id: string,
+  subject: string,
+  bodyText: string,
+) =>
+  heartbeatFetch(`/cycles/${id}/text`, token, {
+    method: "POST",
+    body: JSON.stringify({ subject, bodyText }),
+  });
