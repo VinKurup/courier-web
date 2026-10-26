@@ -40,6 +40,7 @@ export function ReservationSettingsModal({
   restaurantId,
   initialWindowMinutes,
   initialTurnTimeMinutes,
+  initialCutoffMinutes,
   initialAcceptsReservations,
   onClose,
   onSaved,
@@ -47,6 +48,7 @@ export function ReservationSettingsModal({
   restaurantId: string
   initialWindowMinutes: number
   initialTurnTimeMinutes: number
+  initialCutoffMinutes: number
   initialAcceptsReservations: boolean
   onClose: () => void
   onSaved: () => void
@@ -55,6 +57,7 @@ export function ReservationSettingsModal({
   const [buckets, setBuckets] = useState<BucketRow[]>([])
   const [windowMinutes, setWindowMinutes] = useState(initialWindowMinutes)
   const [turnTimeMinutes, setTurnTimeMinutes] = useState(initialTurnTimeMinutes)
+  const [cutoffMinutes, setCutoffMinutes] = useState(initialCutoffMinutes)
   const [acceptsReservations, setAcceptsReservations] = useState(initialAcceptsReservations)
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -150,6 +153,7 @@ export function ReservationSettingsModal({
       await updateReservationSettings(restaurantId, token, {
         reservationWindowMinutes: windowMinutes,
         defaultTurnTimeMinutes: turnTimeMinutes,
+        reservationCutoffMinutes: cutoffMinutes,
         acceptsReservations,
       })
       onSaved()
@@ -258,6 +262,17 @@ export function ReservationSettingsModal({
             >
               {[60, 75, 90, 105, 120, 150, 180].map((n) => (
                 <option key={n} value={n}>{n} min</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Stop online bookings before a slot">
+            <select
+              value={cutoffMinutes}
+              onChange={(e) => setCutoffMinutes(Number(e.target.value))}
+              className="w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
+            >
+              {[0, 15, 30, 45, 60, 90, 120, 180, 240].map((n) => (
+                <option key={n} value={n}>{n === 0 ? 'No cutoff' : `${n} min before`}</option>
               ))}
             </select>
           </Field>
