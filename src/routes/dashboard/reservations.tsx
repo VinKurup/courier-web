@@ -305,6 +305,7 @@ function ReservationsSection() {
           restaurantId={restaurant.id}
           initialWindowMinutes={restaurant.reservationWindowMinutes ?? 30}
           initialTurnTimeMinutes={restaurant.defaultTurnTimeMinutes ?? 90}
+          initialCutoffMinutes={restaurant.reservationCutoffMinutes ?? 0}
           initialAcceptsReservations={restaurant.acceptsReservations ?? false}
           onClose={() => setShowSettings(false)}
           onSaved={() => {

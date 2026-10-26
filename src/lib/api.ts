@@ -36,6 +36,7 @@ export interface Restaurant {
   acceptsReservations?: boolean;
   reservationWindowMinutes?: number;
   defaultTurnTimeMinutes?: number;
+  reservationCutoffMinutes?: number;
   organization?: {
     id: string;
     brandProfile?: Record<string, unknown>;
@@ -1950,6 +1951,7 @@ export interface ReservationBucket {
 export interface ReservationSettings {
   reservationWindowMinutes: number;
   defaultTurnTimeMinutes: number;
+  reservationCutoffMinutes: number;
   acceptsReservations: boolean;
 }
 
@@ -2123,6 +2125,7 @@ export async function updateReservationSettings(
   dto: Partial<{
     reservationWindowMinutes: number;
     defaultTurnTimeMinutes: number;
+    reservationCutoffMinutes: number;
     acceptsReservations: boolean;
   }>,
 ): Promise<ReservationSettings> {
