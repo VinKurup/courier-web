@@ -24,6 +24,8 @@ export interface ReservationSummary {
   reservedAt: string
   partySize: number
   customerName: string
+  /** Set when the guest changed/cancelled online; absent = new booking. */
+  change?: 'RESCHEDULED' | 'CANCELLED'
 }
 
 interface State {
@@ -115,12 +117,23 @@ function reducer(state: State, action: Action): State {
       return { ...state, orderQueue: next }
     }
     case 'enqueue-reservation': {
-      if (
-        state.reservationToasts.some(
-          (r) => r.reservationId === action.reservation.reservationId,
-        )
+      const idx = state.reservationToasts.findIndex(
+        (r) => r.reservationId === action.reservation.reservationId,
       )
-        return state
+      if (idx !== -1) {
+        // Same reservation again (e.g. new → guest changed it): show the
+        // latest version in place rather than dropping the update.
+        const current = state.reservationToasts[idx]
+        if (
+          current.change === action.reservation.change &&
+          current.reservedAt === action.reservation.reservedAt &&
+          current.partySize === action.reservation.partySize
+        )
+          return state
+        const next = [...state.reservationToasts]
+        next[idx] = action.reservation
+        return { ...state, reservationToasts: next }
+      }
       return {
         ...state,
         reservationToasts: [...state.reservationToasts, action.reservation],
