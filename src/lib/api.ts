@@ -346,6 +346,8 @@ export interface Order {
   refundReason?: string;
   refundedAt?: string;
   notes?: string;
+  /** Customer-chosen pickup time (ISO). Null/absent = ASAP. */
+  scheduledFor?: string | null;
   createdAt: string;
   confirmedAt?: string;
   readyAt?: string;

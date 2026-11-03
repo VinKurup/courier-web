@@ -29,6 +29,7 @@ interface ReservationNewPayload {
   reservedAt: string
   partySize: number
   customerName: string
+  change?: 'RESCHEDULED' | 'CANCELLED'
 }
 
 interface CatchupResponse {
@@ -46,6 +47,8 @@ interface CatchupResponse {
     reservedAt: string
     partySize: number
     customerName: string
+    status: string
+    guestChangedAt: string | null
   }>
 }
 
@@ -129,6 +132,11 @@ export function NotificationsHost() {
           reservedAt: String(r.reservedAt),
           partySize: r.partySize,
           customerName: r.customerName,
+          change: r.guestChangedAt
+            ? r.status === 'CANCELLED'
+              ? 'CANCELLED'
+              : 'RESCHEDULED'
+            : undefined,
         }),
       )
     } catch {
@@ -174,6 +182,7 @@ export function NotificationsHost() {
         reservedAt: String(payload.reservedAt),
         partySize: payload.partySize,
         customerName: payload.customerName,
+        change: payload.change,
       }
       enqueueReservationRef.current(reservation)
       // Gentle single chime — gated by the same sound-enabled + not-snoozed

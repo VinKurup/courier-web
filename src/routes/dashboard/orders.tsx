@@ -653,6 +653,22 @@ function OrderCard({
               <span className="shrink-0 text-xs text-[var(--color-muted)]">
                 · #{order.orderNumber}
               </span>
+              {order.scheduledFor && (
+                <span
+                  title="Customer chose a pickup time"
+                  className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-800"
+                >
+                  Pickup {new Date(order.scheduledFor).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                </span>
+              )}
+              {order.notes && (
+                <span
+                  title={order.notes}
+                  className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
+                >
+                  Note
+                </span>
+              )}
               {order.discountInCents > 0 && (
                 <span
                   title={
@@ -754,6 +770,12 @@ function OrderCard({
               </div>
             )}
           </div>
+
+          {order.notes && (
+            <div className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <span className="font-medium">Special request:</span> {order.notes}
+            </div>
+          )}
 
           <div className="mt-4">
             <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">Items</p>

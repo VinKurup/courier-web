@@ -94,6 +94,12 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
         }</div>`
       : ''
 
+  const pickupBlock = order.scheduledFor
+    ? `<div class="hr"></div><div><strong>PICKUP AT ${esc(
+        new Date(order.scheduledFor).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      )}</strong></div>`
+    : ''
+
   const orderNote = order.notes
     ? `<div class="hr"></div><div><strong>Note:</strong> ${esc(order.notes)}</div>`
     : ''
@@ -159,6 +165,7 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
   <div>${esc(order.customerName)}</div>
   ${order.customerPhone ? `<div class="small">${esc(order.customerPhone)}</div>` : ''}
   ${deliveryBlock}
+  ${pickupBlock}
 
   <div class="hr"></div>
 
