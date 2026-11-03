@@ -210,6 +210,18 @@ export function HeaderEditor({
           />
           <span className="text-[var(--color-primary)]">Stay pinned while scrolling</span>
         </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-[var(--color-primary)]">Nav layout</span>
+          <select
+            value={header.layout ?? 'split'}
+            onChange={(e) => setHeader({ ...header, layout: e.target.value as 'split' | 'spread' })}
+            className="rounded border border-[var(--color-border)] px-2 py-1 text-sm"
+          >
+            <option value="split">Logo left, links right</option>
+            <option value="spread">Links spread across the header</option>
+          </select>
+        </label>
       </div>
 
       {pickerOpen && (
