@@ -101,7 +101,7 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
     : ''
 
   const orderNote = order.notes
-    ? `<div class="hr"></div><div><strong>Note:</strong> ${esc(order.notes)}</div>`
+    ? `<div class="hr"></div><div><strong>Pickup instructions:</strong> ${esc(order.notes)}</div>`
     : ''
 
   const taxLine =
