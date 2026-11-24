@@ -96,7 +96,11 @@ function receiptDocument(order: Order, restaurant: Restaurant): string {
 
   const pickupBlock = order.scheduledFor
     ? `<div class="hr"></div><div><strong>PICKUP AT ${esc(
-        new Date(order.scheduledFor).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        new Date(order.scheduledFor).toLocaleTimeString([], {
+          timeZone: restaurant.timezone,
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
       )}</strong></div>`
     : ''
 
