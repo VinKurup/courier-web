@@ -1,193 +1,44 @@
-Welcome to your new TanStack Start app! 
+# RunYourTable — Owner Dashboard
 
-# Getting Started
+The dashboard restaurant owners use to run RunYourTable: orders, menu, storefront, promos, loyalty, newsletters, reservations and team.
 
-To run this application:
+**Start with [courier-api](https://github.com/VinKurup/courier-api)**. Its README explains the product, how the AI assistant works, and which files to read first.
+
+## The command bar
+
+Most of the dashboard is driven by one bottom command bar. The owner types what they want, the assistant proposes changes, the owner reviews them as pending rows, and Confirm applies them.
+
+Three engines sit behind it:
+
+- **Menu** (agentic): a streaming multi-step agent conversation. Its tool calls stage ops in a server-side change-set; Confirm applies them.
+- **Storefront** (agentic): the same agent chat, but Confirm publishes the unpublished storefront draft and Discard drops it.
+- **One-shot** (promos, loyalty, newsletters): one request in, one draft out.
+
+All three implement the same [`EngineAdapter`](src/hooks/engine-adapter.ts) interface, so [`CommandBar.tsx`](src/components/dashboard/CommandBar.tsx) renders every assistant without knowing which kind it's talking to.
+
+| File | What it does |
+| --- | --- |
+| [`src/hooks/engine-adapter.ts`](src/hooks/engine-adapter.ts) · [test](src/hooks/engine-adapter.test.ts) | The shared interface |
+| [`src/hooks/use-agentic-engine.ts`](src/hooks/use-agentic-engine.ts) | Agentic engine: streaming chat + the staged menu change-set |
+| [`src/hooks/use-storefront-engine.ts`](src/hooks/use-storefront-engine.ts) · [test](src/hooks/use-storefront-engine.test.tsx) | Storefront engine: Confirm = publish the draft |
+| [`src/hooks/use-one-shot-engine.ts`](src/hooks/use-one-shot-engine.ts) · [test](src/hooks/use-one-shot-engine.test.tsx) | One-shot engine for draft composers |
+| [`src/components/dashboard/CommandBar.tsx`](src/components/dashboard/CommandBar.tsx) · [test](src/components/dashboard/CommandBar.test.tsx) | The bar itself |
+
+## Running locally
 
 ```bash
 yarn install
-yarn run dev
-```
-
-# Building For Production
-
-To build this application for production:
-
-```bash
-yarn run build
+# .env needs VITE_API_URL (default API is http://localhost:4000) and VITE_CLERK_PUBLISHABLE_KEY
+yarn dev          # http://localhost:3000
 ```
 
 ## Testing
 
-This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
-
 ```bash
-yarn run test
+yarn test         # Vitest + Testing Library
+yarn typecheck    # tsc --noEmit
 ```
 
-## Styling
+## Stack
 
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-### Removing Tailwind CSS
-
-If you prefer not to use Tailwind CSS:
-
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Uninstall the packages: `yarn add @tailwindcss/vite tailwindcss --dev`
-
-
-
-## Routing
-
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
-
-### Adding A Route
-
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Demo files
-
-Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+React 19 · Vite · TanStack Router (file-based routes in `src/routes`) · TanStack Query · Clerk · Tailwind · Vitest
