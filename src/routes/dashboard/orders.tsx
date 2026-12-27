@@ -1287,7 +1287,11 @@ function ItemEditModal({ order, item, onClose, onUpdated }: ItemEditModalProps) 
   const hasChanges = qtyChanged || notesChanged
 
   const reducedBy = Math.max(0, item.quantity - quantity)
-  const subtotalRefundPreview = reducedBy * item.unitPriceInCents
+  const unitPriceInCents = (item.modifiers ?? []).reduce(
+    (sum, m) => sum + m.priceInCents * m.quantity,
+    item.unitPriceInCents,
+  )
+  const subtotalRefundPreview = reducedBy * unitPriceInCents
   const removeRefundPreview = item.totalInCents
 
   const submitEdit = async () => {
