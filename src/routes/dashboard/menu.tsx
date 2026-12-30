@@ -131,24 +131,29 @@ function MenuSection() {
     )
   }
 
+  // The API refuses these changes when the menu comes from a POS.
+  const fromPos = !!restaurant.posEnabled
+
   return (
     <div className="relative flex flex-1 overflow-hidden">
       <div className="flex-1 overflow-y-auto bg-white p-6 pb-44">
         <div className="mb-6">
           <h1 className="font-serif text-2xl font-bold text-[var(--color-primary)]">Menu</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            Categories, items, and what's in stock. Use the bar below to add or update items.
+            {fromPos
+              ? 'This menu comes from your point of sale, so change dishes, prices and stock there. Photos and descriptions can be changed here.'
+              : "Categories, items, and what's in stock. Use the bar below to add or update items."}
           </p>
         </div>
         <MenuStatePanel
           categories={categories ?? []}
           overlay={overlay}
-          onToggleStock={handleToggleStock}
-          onReorderCategories={handleReorderCategories}
-          onReorderItems={handleReorderItems}
+          onToggleStock={fromPos ? undefined : handleToggleStock}
+          onReorderCategories={fromPos ? undefined : handleReorderCategories}
+          onReorderItems={fromPos ? undefined : handleReorderItems}
         />
       </div>
-      <CommandBar engine={menuEngine} placeholder="Add a Margherita pizza, $14…" />
+      <CommandBar engine={menuEngine} placeholder={fromPos ? 'Write a description for the Margherita pizza…' : 'Add a Margherita pizza, $14…'} />
     </div>
   )
 }

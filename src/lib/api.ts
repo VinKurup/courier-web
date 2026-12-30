@@ -33,6 +33,8 @@ export interface Restaurant {
   acceptedPaymentMethods: PaymentMethod[];
   collectsTax?: boolean;
   taxNumber?: string;
+  /** The menu, prices and stock come from the restaurant's own point of sale. */
+  posEnabled?: boolean;
   acceptsReservations?: boolean;
   reservationWindowMinutes?: number;
   defaultTurnTimeMinutes?: number;
