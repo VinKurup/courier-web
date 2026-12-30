@@ -350,6 +350,8 @@ export interface Order {
   notes?: string;
   /** Customer-chosen pickup time (ISO). Null/absent = ASAP. */
   scheduledFor?: string | null;
+  /** Set only on orders sent to the restaurant's POS. */
+  acceptBy?: string | null;
   createdAt: string;
   confirmedAt?: string;
   readyAt?: string;

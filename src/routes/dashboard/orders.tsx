@@ -609,7 +609,8 @@ function OrderCard({
   const showMarkPickedUp = order.type === 'PICKUP' && order.status === 'READY'
   const canCancel = CANCELLABLE_STATUSES.has(order.status)
   const canRefund = refundEligibility(order).canRefund
-  const canEditItems = EDITABLE_STATUSES.has(order.status)
+  // Orders on the restaurant's POS (acceptBy is set) can only be cancelled, not edited.
+  const canEditItems = EDITABLE_STATUSES.has(order.status) && !order.acceptBy
 
   const now = useNow()
   const itemsSummary = formatItemsSummary(order.items)
@@ -961,6 +962,8 @@ function describeEvent(event: OrderEventRow): string {
       return 'Marked ready'
     case 'MARKED_PICKED_UP':
       return 'Picked up'
+    case 'POS_STATUS':
+      return `POS: ${String(p.status).replace(/_/g, ' ')}`
     case 'CANCELLED': {
       const reason = typeof p.reason === 'string' ? p.reason : null
       return reason ? `Cancelled — ${reason}` : 'Cancelled'
