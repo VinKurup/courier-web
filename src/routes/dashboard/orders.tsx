@@ -605,12 +605,13 @@ function OrderCard({
   onEditItem,
 }: OrderCardProps) {
   const statusLabel = orderStatusLabel(order)
-  const showMarkReady = order.type === 'PICKUP' && READY_BUTTON_STATUSES.has(order.status)
-  const showMarkPickedUp = order.type === 'PICKUP' && order.status === 'READY'
+  // Orders on the restaurant's POS (acceptBy is set) can only be cancelled here.
+  const onPos = !!order.acceptBy
+  const showMarkReady = order.type === 'PICKUP' && READY_BUTTON_STATUSES.has(order.status) && !onPos
+  const showMarkPickedUp = order.type === 'PICKUP' && order.status === 'READY' && !onPos
   const canCancel = CANCELLABLE_STATUSES.has(order.status)
   const canRefund = refundEligibility(order).canRefund
-  // Orders on the restaurant's POS (acceptBy is set) can only be cancelled, not edited.
-  const canEditItems = EDITABLE_STATUSES.has(order.status) && !order.acceptBy
+  const canEditItems = EDITABLE_STATUSES.has(order.status) && !onPos
 
   const now = useNow()
   const itemsSummary = formatItemsSummary(order.items)
