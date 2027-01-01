@@ -7,6 +7,7 @@ import {
   fetchMyRestaurants,
   fetchStorefront,
 } from '#/lib/api'
+import { storefrontHost } from '#/lib/promo-card'
 import { PageHeader } from '#/components/ui/PageHeader'
 import { TaskTile } from '#/components/ui/TaskTile'
 import type { TaskStatus } from '#/components/ui/TaskTile'
@@ -88,8 +89,7 @@ function SettingsHub() {
       if (phase === 'pending_dns' || phase === 'pending_ssl') return 'Setting up your domain'
       if (phase === 'error') return 'Needs attention'
     }
-    if (storefront.subdomain) return `${storefront.subdomain}.runyourtable.com`
-    return 'Not set up yet'
+    return storefrontHost({ subdomain: storefront.subdomain }) ?? 'Not set up yet'
   })()
 
   return (
