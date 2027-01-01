@@ -3,7 +3,8 @@ import type { Coupon } from "#/lib/api";
 
 export const DEFAULT_PRIMARY = "#1A1A1A";
 const HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
-const STOREFRONT_BASE_DOMAIN = "runyourtable.com";
+// trim: a line break pasted into the setting would end up inside QR codes.
+const STOREFRONT_BASE_DOMAIN = (import.meta.env.VITE_STOREFRONT_BASE_DOMAIN || "runyourtable.com").trim();
 
 export interface PromoCardData {
   code: string;

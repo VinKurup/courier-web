@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   resolveBrandLogo,
   resolvePrimaryColor,
@@ -59,6 +59,13 @@ describe("storefront url/host", () => {
   it("falls back to subdomain", () => {
     expect(storefrontUrl({ subdomain: "joes" })).toBe("https://joes.runyourtable.com");
     expect(storefrontHost({ subdomain: "joes" })).toBe("joes.runyourtable.com");
+  });
+  it("uses VITE_STOREFRONT_BASE_DOMAIN, without stray whitespace", async () => {
+    vi.stubEnv("VITE_STOREFRONT_BASE_DOMAIN", "example.test\n");
+    vi.resetModules();
+    const { storefrontUrl: url } = await import("./promo-card");
+    expect(url({ subdomain: "joes" })).toBe("https://joes.example.test");
+    vi.unstubAllEnvs();
   });
   it("returns null when neither is set", () => {
     expect(storefrontUrl(null)).toBeNull();
